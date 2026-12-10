@@ -1,0 +1,1162 @@
+/**
+ * MotoRide HomePage Stylesheet — White + Green (#16A34A) Visual Reference Match
+ * Uses dark charcoal (#111827) section headings, neutral muted gray (#64748B)
+ * eyebrow labels, and centered 1440px container alignment.
+ */
+
+.mr-home,
+.mr-home *,
+.mr-home *::before,
+.mr-home *::after {
+  box-sizing: border-box;
+}
+
+.mr-home {
+  width: 100%;
+  background-color: #ffffff;
+  color: #111827;
+  overflow-x: clip;
+}
+
+.mr-container {
+  width: min(1440px, 96%);
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* Shared Section Header Typography (Neutral Muted Eyebrows + Dark Slate Headings) */
+.mr-section {
+  width: 100%;
+  padding: 3rem 0;
+}
+
+.mr-section-white {
+  background-color: #ffffff;
+}
+
+.mr-section-soft {
+  background-color: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.mr-sec-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.25rem;
+  margin-bottom: 1.6rem;
+  text-align: left;
+}
+
+.mr-muted-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #15803d;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.mr-muted-eyebrow::before {
+  content: "";
+  width: 26px;
+  height: 2px;
+  background-color: #16a34a;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.mr-dark-heading {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: clamp(1.45rem, 2.3vw, 1.85rem);
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.02em;
+}
+
+.mr-sec-sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.92rem;
+  color: #64748b;
+  line-height: 1.5;
+  max-width: 56ch;
+}
+
+/* ==========================================================================
+   1. HERO SECTION (Curved Green Accent + Left Search + 4-Item Trust Strip)
+   ========================================================================== */
+.mr-hero {
+  position: relative;
+  min-height: clamp(430px, 34vw, 510px);
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  padding: 2.25rem 0 2.5rem;
+  overflow: hidden;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.mr-hero-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.mr-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+}
+
+.mr-hero-soft-fade {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.mr-hero-inner {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+.mr-hero-left {
+  max-width: 670px;
+  text-align: left;
+}
+
+.mr-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.4rem 0.95rem;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  border: none;
+  color: #14532d;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 0.85rem;
+}
+
+.mr-hero-title {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: clamp(2.65rem, 4.8vw, 4.1rem);
+  line-height: 1.04;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.02em;
+}
+
+.mr-hero-title span {
+  color: #15803d;
+}
+
+.mr-hero-sub {
+  margin: 0.75rem 0 1.3rem;
+  font-size: 1.1rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #1e293b;
+  max-width: 38ch;
+}
+
+/* Search Pill */
+.mr-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 650px;
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 999px;
+  padding: 0.45rem;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08);
+}
+
+.mr-pill-col {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  height: 50px;
+  padding: 0 1.05rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+}
+
+.mr-pill-col--loc {
+  flex: 1.15;
+}
+
+.mr-pill-col--date {
+  flex: 1;
+}
+
+.mr-pill-ico {
+  display: inline-flex;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.mr-pill-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+}
+
+.mr-pill-text select,
+.mr-pill-text input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  padding: 0.3rem 0;
+  outline: none;
+  cursor: pointer;
+}
+
+.mr-pill-text input::placeholder {
+  color: #475569;
+}
+
+.mr-pill-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  height: 50px;
+  padding: 0 1.65rem;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.28);
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.mr-pill-search-btn:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+.mr-search-err {
+  margin: 0.55rem 0 0 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #dc2626;
+}
+
+/* Hero 4-Item Trust Strip */
+.mr-hero-trust-strip {
+  margin-top: 1.25rem;
+  max-width: 660px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem 1.45rem;
+}
+
+.mr-hero-trust-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.mr-trust-label-wrap {
+  max-width: 92px;
+  line-height: 1.25;
+}
+
+.mr-hero-trust-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   2. CHOOSE YOUR RIDE (5-Card Two-Wheeler Grid)
+   ========================================================================== */
+.mr-view-all-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.52rem 1rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.mr-view-all-btn:hover {
+  border-color: #16a34a;
+  color: #16a34a;
+  background-color: #f0fdf4;
+}
+
+.mr-rides-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.mr-ride-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.mr-ride-card:hover {
+  transform: translateY(-3px);
+  border-color: #86efac;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+}
+
+.mr-ride-photo {
+  width: 100%;
+  height: 165px;
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: #f8fafc;
+  margin-bottom: 0.75rem;
+}
+
+.mr-ride-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mr-ride-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.mr-ride-body h3 {
+  margin: 0 0 0.25rem;
+  font-family: var(--heading);
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #111827;
+}
+
+.mr-ride-rating {
+  margin: 0 0 0.7rem;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.mr-ride-rating strong {
+  color: #111827;
+}
+
+.mr-gold {
+  color: #f59e0b;
+}
+
+.mr-ride-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+}
+
+.mr-ride-price {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.mr-ride-price strong {
+  color: #111827;
+  font-weight: 800;
+}
+
+.mr-ride-price span {
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.mr-circle-arrow-green {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease;
+}
+
+.mr-circle-arrow-green:hover {
+  background-color: #15803d;
+}
+
+/* ==========================================================================
+   3. EXPLORE TOP TOUR DESTINATIONS
+   ========================================================================== */
+.mr-tours-section {
+  border-top: 1px solid #f1f5f9;
+}
+
+.mr-tours-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.25fr);
+  gap: 2.25rem;
+  align-items: center;
+}
+
+.mr-tours-intro {
+  text-align: left;
+}
+
+.mr-green-cta-btn {
+  margin-top: 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 44px;
+  padding: 0 1.4rem;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.22);
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.mr-green-cta-btn:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+.mr-tours-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.mr-tour-card {
+  position: relative;
+  height: 250px;
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  background-color: #e2e8f0;
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+}
+
+.mr-tour-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.mr-tour-card:hover img {
+  transform: scale(1.04);
+}
+
+.mr-tour-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0) 42%, rgba(15, 23, 42, 0.78) 100%);
+  pointer-events: none;
+}
+
+.mr-tour-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 1rem 1.05rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: #ffffff;
+  text-align: left;
+}
+
+.mr-tour-caption h3 {
+  margin: 0 0 0.15rem;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mr-tour-caption span {
+  font-size: 0.78rem;
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+.mr-tour-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #111827;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   4. YOUR TRUSTED BIKE RENTAL PARTNER (4 Cards + Mountain Rider Silhouette)
+   ========================================================================== */
+.mr-partner-section {
+  position: relative;
+  background: linear-gradient(90deg, #ffffff 0%, #f8fafc 46%, #f0fdf4 75%, #dcfce7 100%);
+  overflow: hidden;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.mr-partner-bg-art {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  top: 0;
+  width: 52%;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.mr-partner-bg-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 86% 68%;
+  display: block;
+  filter: grayscale(100%) contrast(1.16) brightness(1.06) sepia(1) hue-rotate(86deg) saturate(2.35);
+  opacity: 0.78;
+}
+
+.mr-partner-bg-mist {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      #f8fafc 0%,
+      rgba(240, 253, 244, 0.9) 24%,
+      rgba(240, 253, 244, 0.25) 56%,
+      rgba(220, 252, 231, 0.08) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(240, 253, 244, 0.2) 32%,
+      rgba(220, 252, 231, 0) 65%
+    );
+  pointer-events: none;
+}
+
+.mr-partner-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.mr-partner-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 0.9fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.mr-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.mr-benefit-card {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  padding: 1.2rem 1.05rem;
+  text-align: left;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.05);
+}
+
+.mr-benefit-top {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.mr-benefit-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mr-benefit-mini-arrow {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background-color: #f0fdf4;
+  color: #16a34a;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mr-benefit-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.mr-benefit-card p {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+/* ==========================================================================
+   5. RENT IN 3 SIMPLE STEPS + SIDE GREEN CTA CARD
+   ========================================================================== */
+.mr-steps-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+.mr-three-steps-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.mr-step-item-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mr-step-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.25rem 1.15rem;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+}
+
+.mr-step-top {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+
+.mr-step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(22, 163, 74, 0.22);
+}
+
+.mr-step-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mr-step-box h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.mr-step-box p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.mr-step-connector {
+  color: #16a34a;
+  font-size: 1.1rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.mr-side-cta-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #064e3b 0%, #15803d 60%, #16a34a 100%);
+  border-radius: 16px;
+  padding: 1.65rem 1.5rem;
+  color: #ffffff;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  box-shadow: 0 12px 26px rgba(21, 128, 61, 0.22);
+}
+
+.mr-side-cta-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mr-side-cta-card h3,
+.mr-side-cta-card p,
+.mr-side-cta-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.mr-side-cta-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mr-side-cta-card p {
+  margin: 0 0 1.15rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #dcfce7;
+}
+
+.mr-side-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 1.2rem;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #15803d;
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 800;
+  transition: background-color 0.16s ease;
+}
+
+.mr-side-cta-btn:hover {
+  background-color: #f0fdf4;
+}
+
+/* ==========================================================================
+   6A. RIDER REVIEWS (3 Cards + Carousel Arrows & Dots)
+   ========================================================================== */
+.mr-review-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mr-review-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.mr-review-nav-btn:hover {
+  border-color: #16a34a;
+  color: #16a34a;
+}
+
+.mr-reviews-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.mr-review-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.25rem;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+}
+
+.mr-review-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.mr-avatar-img,
+.mr-avatar-fallback {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mr-avatar-img {
+  object-fit: cover;
+  border: 2px solid #dcfce7;
+}
+
+.mr-avatar-fallback {
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mr-review-content {
+  min-width: 0;
+}
+
+.mr-review-quote {
+  margin: 0 0 0.65rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.mr-review-name {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.mr-review-stars {
+  margin-top: 0.2rem;
+  color: #f59e0b;
+  font-size: 0.84rem;
+  letter-spacing: 0.06em;
+}
+
+.mr-review-dots {
+  margin-top: 1.35rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mr-review-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: #cbd5e1;
+  cursor: pointer;
+  transition: width 0.18s ease, background-color 0.18s ease;
+}
+
+.mr-review-dot.is-active {
+  width: 22px;
+  background-color: #16a34a;
+}
+
+/* ==========================================================================
+   6B. PRE-FOOTER GREEN BANNER ("Ride Safe, Ride Happy!")
+   ========================================================================== */
+.mr-prefooter-wrap {
+  width: 100%;
+  padding: 0 0 3rem;
+  background-color: #ffffff;
+}
+
+.mr-safe-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.4rem 2rem;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #064e3b 0%, #15803d 55%, #16a34a 100%);
+  color: #ffffff;
+  box-shadow: 0 14px 28px rgba(21, 128, 61, 0.22);
+}
+
+.mr-safe-bg-ridge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mr-safe-graphic,
+.mr-safe-copy,
+.mr-safe-cta {
+  position: relative;
+  z-index: 1;
+}
+
+.mr-safe-graphic {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.mr-safe-copy {
+  flex: 1;
+  text-align: left;
+}
+
+.mr-safe-copy h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mr-safe-copy p {
+  margin: 0.2rem 0 0;
+  font-size: 0.92rem;
+  color: #dcfce7;
+}
+
+.mr-safe-cta {
+  text-decoration: none;
+  padding: 0.65rem 1.35rem;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #15803d;
+  font-size: 0.86rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease;
+}
+
+.mr-safe-cta:hover {
+  background-color: #f0fdf4;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+@media (max-width: 1180px) {
+  .mr-rides-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mr-partner-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mr-partner-spacer {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .mr-tours-layout,
+  .mr-steps-split {
+    grid-template-columns: 1fr;
+  }
+
+  .mr-benefits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .mr-hero-media img {
+    object-position: 78% center;
+  }
+
+  .mr-hero-soft-fade {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(255, 255, 255, 0.85) 64%,
+      rgba(240, 253, 244, 0.72) 100%
+    );
+  }
+
+  .mr-tours-grid,
+  .mr-reviews-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mr-three-steps-row {
+    flex-direction: column;
+  }
+
+  .mr-step-item-wrap {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mr-step-connector {
+    text-align: center;
+    transform: rotate(90deg);
+  }
+
+  .mr-rides-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mr-safe-banner {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .mr-safe-copy {
+    text-align: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .mr-container {
+    padding: 0 1rem;
+  }
+
+  .mr-section {
+    padding: 2.25rem 0;
+  }
+
+  .mr-sec-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mr-search-pill {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 16px;
+    padding: 0.65rem;
+    gap: 0.5rem;
+  }
+
+  .mr-pill-col {
+    flex: initial;
+    width: 100%;
+  }
+
+  .mr-pill-search-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mr-rides-grid,
+  .mr-benefits-grid {
+    grid-template-columns: 1fr;
+  }
+}

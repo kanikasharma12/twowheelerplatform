@@ -1,0 +1,665 @@
+/**
+ * CustomerLoginPage.jsx — Bright split-panel Login & Sign Up page matching
+ * MotoRide white + green (#16A34A) theme and 1440px container alignment.
+ */
+
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { handleVehicleImageError } from "../utils/imageFallback";
+import scenicRiderImg from "../assets/hero-rider.jpg";
+
+export default function CustomerLoginPage() {
+  const { users, loginWithOtp, registerUser } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const intendedTarget = location.state?.from;
+  const redirectPath = intendedTarget?.pathname || "/vehicles";
+  const redirectState = intendedTarget?.state;
+
+  const [mode, setMode] = useState("login"); // "login" | "register"
+  const [loginMethod, setLoginMethod] = useState("otp"); // "otp" | "password"
+
+  const [phone, setPhone] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [emergencyContactName, setEmergencyContactName] = useState("");
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
+
+  const cleanDigits = (value) => value.replace(/\D/g, "").slice(0, 10);
+
+  const handleModeSwitch = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+    setOtpSent(false);
+    setOtp("");
+  };
+
+  const handleSendOtp = (e) => {
+    e.preventDefault();
+    const digits = cleanDigits(phone);
+    if (digits.length < 10) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setError("");
+    setOtpSent(true);
+    setOtp("1234");
+  };
+
+  const handleVerifyOtp = (e) => {
+    e.preventDefault();
+    if (otp.trim().length < 4) {
+      setError("Please enter the 4-digit OTP.");
+      return;
+    }
+    const digits = cleanDigits(phone);
+    setError("");
+    loginWithOtp(digits ? `+91 ${digits}` : "");
+    navigate(redirectPath, { replace: true, state: redirectState });
+  };
+
+  const handlePasswordLogin = (e) => {
+    e.preventDefault();
+    if (!email.trim() || !email.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.trim().length < 4) {
+      setError("Please enter your password (at least 4 characters).");
+      return;
+    }
+    const matchedUser = Array.isArray(users)
+      ? users.find((u) => (u.email || "").toLowerCase() === email.trim().toLowerCase())
+      : null;
+    setError("");
+    loginWithOtp(matchedUser?.phone || "");
+    navigate(redirectPath, { replace: true, state: redirectState });
+  };
+
+  const handleRegister = (e) => {
+    e.preventDefault();
+    const digits = cleanDigits(phone);
+    if (!name.trim()) {
+      setError("Please enter your full name.");
+      return;
+    }
+    if (digits.length < 10) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setError("");
+    registerUser({
+      name: name.trim(),
+      email: email.trim(),
+      phone: `+91 ${digits}`,
+      emergencyContactName: emergencyContactName.trim(),
+      emergencyContactPhone: emergencyContactPhone.trim(),
+    });
+    navigate(intendedTarget ? redirectPath : "/account", {
+      replace: true,
+      state: intendedTarget ? redirectState : { nextPath: redirectPath },
+    });
+  };
+
+  return (
+    <section className="mr-auth-section">
+      <style>{`
+        .mr-auth-section {
+          width: min(1440px, 96%);
+          margin: 0 auto;
+          padding: 3.5rem 2rem;
+          box-sizing: border-box;
+        }
+
+        .mr-auth-card {
+          max-width: 960px;
+          min-height: 500px;
+          margin: 0 auto;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid #e2e8f0;
+          background-color: #ffffff;
+          box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+        }
+
+        .mr-auth-visual {
+          position: relative;
+          min-height: 500px;
+          background-color: #064e3b;
+          color: #ffffff;
+          padding: 2.5rem 2.25rem;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          text-align: left;
+          overflow: hidden;
+        }
+
+        .mr-auth-photo {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: 96% 66%;
+          transform: scale(1.16);
+          transform-origin: 88% 72%;
+          display: block;
+        }
+
+        .mr-auth-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(
+            180deg,
+            rgba(6, 78, 59, 0.84) 0%,
+            rgba(15, 23, 42, 0.14) 44%,
+            rgba(15, 23, 42, 0.24) 68%,
+            rgba(6, 78, 59, 0.9) 100%
+          );
+          pointer-events: none;
+        }
+
+        .mr-auth-visual-top,
+        .mr-auth-visual-bottom {
+          position: relative;
+          z-index: 1;
+        }
+
+        .mr-auth-visual-title {
+          margin: 0;
+          font-size: 1.85rem;
+          font-weight: 800;
+          color: #ffffff;
+          line-height: 1.18;
+          letter-spacing: -0.02em;
+        }
+
+        .mr-auth-visual-sub {
+          margin: 0.65rem 0 0;
+          font-size: 0.94rem;
+          line-height: 1.5;
+          color: #ecfdf5;
+          max-width: 34ch;
+        }
+
+        .mr-auth-visual-bottom {
+          display: inline-flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.5rem;
+          padding: 0.55rem 0.9rem;
+          border-radius: 10px;
+          background-color: rgba(6, 78, 59, 0.55);
+          border: 1px solid rgba(187, 247, 208, 0.35);
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: #dcfce7;
+          width: fit-content;
+          backdrop-filter: blur(4px);
+        }
+
+        .mr-auth-form-panel {
+          padding: 3.25rem 2.5rem;
+          text-align: left;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+
+        .mr-auth-heading {
+          margin: 0;
+          font-size: 1.65rem;
+          font-weight: 800;
+          color: #0f172a;
+          letter-spacing: -0.02em;
+        }
+
+        .mr-auth-sub {
+          margin: 0.35rem 0 1.4rem;
+          font-size: 0.9rem;
+          color: #64748b;
+        }
+
+        .mr-auth-tabs {
+          display: flex;
+          gap: 0.25rem;
+          background-color: #f1f5f9;
+          padding: 0.28rem;
+          border-radius: 12px;
+          margin-bottom: 1.35rem;
+        }
+
+        .mr-auth-tab {
+          flex: 1;
+          padding: 0.58rem 0.9rem;
+          border: none;
+          border-radius: 9px;
+          background-color: transparent;
+          color: #64748b;
+          font-family: inherit;
+          font-size: 0.86rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+        }
+
+        .mr-auth-tab.is-active {
+          background-color: #ffffff;
+          color: #0f172a;
+          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+        }
+
+        .mr-auth-label {
+          display: block;
+          font-size: 0.83rem;
+          font-weight: 600;
+          color: #334155;
+          margin-bottom: 0.4rem;
+        }
+
+        .mr-auth-phone-group {
+          display: flex;
+          align-items: stretch;
+          width: 100%;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          overflow: hidden;
+          background-color: #ffffff;
+          margin-bottom: 1rem;
+          box-sizing: border-box;
+          transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+
+        .mr-auth-phone-group:focus-within {
+          border-color: #16a34a;
+          box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+        }
+
+        .mr-auth-prefix {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0 0.9rem;
+          background-color: #f8fafc;
+          border-right: 1px solid #cbd5e1;
+          color: #334155;
+          font-size: 0.88rem;
+          font-weight: 700;
+          flex-shrink: 0;
+        }
+
+        .mr-auth-phone-input {
+          flex: 1;
+          min-width: 0;
+          padding: 0.72rem 0.85rem;
+          border: none;
+          background: transparent;
+          color: #0f172a;
+          font-family: inherit;
+          font-size: 0.9rem;
+          outline: none;
+        }
+
+        .mr-auth-input {
+          width: 100%;
+          padding: 0.72rem 0.85rem;
+          border-radius: 10px;
+          border: 1px solid #cbd5e1;
+          background-color: #ffffff;
+          color: #0f172a;
+          font-family: inherit;
+          font-size: 0.9rem;
+          margin-bottom: 0.95rem;
+          box-sizing: border-box;
+          outline: none;
+          transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+
+        .mr-auth-input:focus {
+          border-color: #16a34a;
+          box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+        }
+
+        .mr-auth-phone-input::placeholder,
+        .mr-auth-input::placeholder {
+          color: #94a3b8;
+        }
+
+        .mr-auth-emergency-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 0.65rem;
+        }
+
+        .mr-auth-submit {
+          width: 100%;
+          height: 46px;
+          border-radius: 10px;
+          border: none;
+          background-color: #16a34a;
+          color: #ffffff;
+          font-family: inherit;
+          font-size: 0.92rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background-color 0.16s ease;
+        }
+
+        .mr-auth-submit:hover {
+          background-color: #15803d;
+        }
+
+        .mr-auth-method-toggle {
+          margin-top: 0.95rem;
+          text-align: center;
+        }
+
+        .mr-auth-toggle-btn {
+          border: none;
+          background: none;
+          padding: 0.25rem;
+          font-family: inherit;
+          font-size: 0.83rem;
+          font-weight: 600;
+          color: #475569;
+          cursor: pointer;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+
+        .mr-auth-toggle-btn:hover {
+          color: #16a34a;
+        }
+
+        .mr-auth-error {
+          margin: 0 0 0.85rem;
+          padding: 0.55rem 0.75rem;
+          border-radius: 8px;
+          background-color: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #b91c1c;
+          font-size: 0.83rem;
+          font-weight: 600;
+        }
+
+        .mr-auth-staff-note {
+          margin: 1.45rem 0 0;
+          padding-top: 1rem;
+          border-top: 1px solid #f1f5f9;
+          font-size: 0.8rem;
+          color: #64748b;
+        }
+
+        .mr-auth-staff-link {
+          color: #16a34a;
+          font-weight: 700;
+          text-decoration: none;
+        }
+
+        .mr-auth-staff-link:hover {
+          text-decoration: underline;
+        }
+
+        @media (max-width: 860px) {
+          .mr-auth-card {
+            grid-template-columns: 1fr;
+          }
+
+          .mr-auth-visual {
+            min-height: 280px;
+            padding: 2rem 1.75rem;
+          }
+
+          .mr-auth-form-panel {
+            padding: 2.5rem 1.75rem;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .mr-auth-section {
+            padding: 2rem 1rem;
+          }
+
+          .mr-auth-visual {
+            min-height: 250px;
+            padding: 1.5rem 1.25rem;
+          }
+
+          .mr-auth-form-panel {
+            padding: 2rem 1.25rem;
+          }
+
+          .mr-auth-emergency-row {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+
+      <div className="mr-auth-card">
+        {/* Left Scenic Highway Visual Panel */}
+        <div className="mr-auth-visual">
+          <img
+            src={scenicRiderImg}
+            alt="Helmeted motorcycle rider cruising along a bright alpine highway"
+            onError={(e) => handleVehicleImageError(e, "Cruiser Bike", "MotoRide")}
+            className="mr-auth-photo"
+          />
+          <div className="mr-auth-overlay" aria-hidden="true" />
+
+          <div className="mr-auth-visual-top">
+            <h2 className="mr-auth-visual-title">Book Your Ride in Minutes</h2>
+            <p className="mr-auth-visual-sub">
+              Sign in to manage bookings, unlock hub pickup, and hit the road.
+            </p>
+          </div>
+
+          <div className="mr-auth-visual-bottom">
+            ✓ Free Helmet &amp; Lock • ✓ Instant Hub Pickup
+          </div>
+        </div>
+
+        {/* Right Form Panel */}
+        <div className="mr-auth-form-panel">
+          <h1 className="mr-auth-heading">
+            {mode === "login" ? "Login" : "Create Account"}
+          </h1>
+          <p className="mr-auth-sub">
+            {mode === "login"
+              ? "Enter your details to continue"
+              : "Sign up for fast two-wheeler bookings"}
+          </p>
+
+          <div className="mr-auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              onClick={() => handleModeSwitch("login")}
+              className={`mr-auth-tab${mode === "login" ? " is-active" : ""}`}
+            >
+              Login with OTP
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              onClick={() => handleModeSwitch("register")}
+              className={`mr-auth-tab${mode === "register" ? " is-active" : ""}`}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          {error && <p className="mr-auth-error">{error}</p>}
+
+          {mode === "login" ? (
+            loginMethod === "otp" ? (
+              <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} noValidate>
+                <label htmlFor="mr-login-phone" className="mr-auth-label">
+                  Mobile Number
+                </label>
+                <div className="mr-auth-phone-group">
+                  <span className="mr-auth-prefix">+91</span>
+                  <input
+                    id="mr-login-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    value={phone}
+                    onChange={(e) => setPhone(cleanDigits(e.target.value))}
+                    placeholder="Enter 10-digit mobile number"
+                    className="mr-auth-phone-input"
+                  />
+                </div>
+
+                {otpSent && (
+                  <>
+                    <label htmlFor="mr-login-otp" className="mr-auth-label">
+                      Enter OTP (Demo: 1234)
+                    </label>
+                    <input
+                      id="mr-login-otp"
+                      type="text"
+                      inputMode="numeric"
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      placeholder="Enter 4-digit OTP"
+                      className="mr-auth-input"
+                    />
+                  </>
+                )}
+
+                <button type="submit" className="mr-auth-submit">
+                  {otpSent ? "Login & Continue" : "Send OTP"}
+                </button>
+
+                <div className="mr-auth-method-toggle">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod("password");
+                      setOtpSent(false);
+                      setError("");
+                    }}
+                    className="mr-auth-toggle-btn"
+                  >
+                    or continue with Email / Password
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handlePasswordLogin} noValidate>
+                <label htmlFor="mr-login-email" className="mr-auth-label">
+                  Email Address
+                </label>
+                <input
+                  id="mr-login-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  className="mr-auth-input"
+                />
+
+                <label htmlFor="mr-login-password" className="mr-auth-label">
+                  Password
+                </label>
+                <input
+                  id="mr-login-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="mr-auth-input"
+                />
+
+                <button type="submit" className="mr-auth-submit">
+                  Login &amp; Continue
+                </button>
+
+                <div className="mr-auth-method-toggle">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod("otp");
+                      setError("");
+                    }}
+                    className="mr-auth-toggle-btn"
+                  >
+                    or continue with Mobile OTP
+                  </button>
+                </div>
+              </form>
+            )
+          ) : (
+            <form onSubmit={handleRegister} noValidate>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Full Name *"
+                aria-label="Full Name"
+                className="mr-auth-input"
+              />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email Address"
+                aria-label="Email Address"
+                className="mr-auth-input"
+              />
+
+              <div className="mr-auth-phone-group">
+                <span className="mr-auth-prefix">+91</span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={phone}
+                  onChange={(e) => setPhone(cleanDigits(e.target.value))}
+                  placeholder="Enter 10-digit mobile number"
+                  aria-label="Mobile Number"
+                  className="mr-auth-phone-input"
+                />
+              </div>
+
+              <div className="mr-auth-emergency-row">
+                <input
+                  type="text"
+                  value={emergencyContactName}
+                  onChange={(e) => setEmergencyContactName(e.target.value)}
+                  placeholder="Emergency Contact"
+                  aria-label="Emergency Contact"
+                  className="mr-auth-input"
+                />
+                <input
+                  type="tel"
+                  value={emergencyContactPhone}
+                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                  placeholder="Emergency Phone"
+                  aria-label="Emergency Phone"
+                  className="mr-auth-input"
+                />
+              </div>
+
+              <button type="submit" className="mr-auth-submit">
+                Sign Up &amp; Verify KYC
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

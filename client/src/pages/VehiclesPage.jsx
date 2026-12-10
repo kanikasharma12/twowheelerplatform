@@ -1,0 +1,584 @@
+/**
+ * Our Bikes catalogue page matching the white + green (#16A34A) layout:
+ * - Soft-mint top banner ("Our Bikes / Find the perfect bike or scooter for your journey")
+ * - Left Filters sidebar (Vehicle Type, Fuel Type, Price Range, Hub/GPS & Slot window)
+ * - Right Sort By + List/Map toggle + clean 2-column bike/scooter cards
+ */
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useBooking } from "../context/BookingContext";
+import { PRICING_SLABS } from "../data/mockVehicles";
+import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
+import { calculateBaseRental } from "../utils/pricing";
+import { handleVehicleImageError } from "../utils/imageFallback";
+import HubMapView from "../components/vehicles/HubMapView";
+import "./VehiclesPage.css";
+
+const VEHICLE_TYPES = [
+  "Scooter",
+  "Commuter",
+  "Sports",
+  "Cruiser",
+  "Touring",
+  "Electric",
+];
+const CATEGORY_PILLS = ["All", ...VEHICLE_TYPES];
+const FUEL_TYPES = ["All", "Petrol", "Electric"];
+const PRICE_RANGES = [
+  { id: "all", label: "All Prices" },
+  { id: "under650", label: "Under ₹650 / day" },
+  { id: "650to850", label: "₹650 – ₹850 / day" },
+  { id: "over850", label: "₹850+ / day" },
+];
+const BANNER_BIKE =
+  "https://images.unsplash.com/photo-1558981359-219d6364c9c8?auto=format&fit=crop&w=900&q=80";
+
+export default function VehiclesPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const {
+    hubs,
+    filteredHubs,
+    selectedHubId,
+    setSelectedHubId,
+    selectedHub,
+    areaQuery,
+    setAreaQuery,
+    maxDistanceKm,
+    setMaxDistanceKm,
+    userLocation,
+    locationStatus,
+    detectUserLocation,
+    clearUserLocation,
+    vehicles,
+    setSelectedVehicle,
+    selectedCategory,
+    setSelectedCategory,
+    selectedFuelType,
+    setSelectedFuelType,
+    pickupDate,
+    setPickupDate,
+    pickupTime,
+    setPickupTime,
+    durationHours,
+    setDurationHours,
+    checkVehicleAvailability,
+  } = useBooking();
+
+  const [viewMode, setViewMode] = useState("list");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [syncedLocationKey, setSyncedLocationKey] = useState(location.key);
+  const [selectedTypes, setSelectedTypes] = useState(() => {
+    const incomingCat = location.state?.category;
+    return incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
+      ? [incomingCat]
+      : [];
+  });
+  const [priceRange, setPriceRange] = useState("all");
+  const [sortBy, setSortBy] = useState("popular");
+  const [favourites, setFavourites] = useState({});
+
+  if (location.key !== syncedLocationKey) {
+    setSyncedLocationKey(location.key);
+    const incomingCat = location.state?.category;
+    if (incomingCat !== undefined) {
+      setSelectedTypes(
+        incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
+          ? [incomingCat]
+          : []
+      );
+    }
+  }
+
+  useEffect(() => {
+    const incomingCat = location.state?.category;
+    if (incomingCat !== undefined) {
+      setSelectedCategory(!incomingCat || incomingCat === "All" ? "All" : incomingCat);
+    }
+  }, [location.state, setSelectedCategory]);
+
+  const handleCategoryPill = (cat) => {
+    if (cat === "All") {
+      setSelectedCategory("All");
+      setSelectedTypes([]);
+      return;
+    }
+    setSelectedCategory(cat);
+    setSelectedTypes([cat]);
+  };
+
+  const toggleType = (typeName) => {
+    setSelectedCategory("All");
+    setSelectedTypes((prev) =>
+      prev.includes(typeName) ? prev.filter((t) => t !== typeName) : [...prev, typeName]
+    );
+  };
+
+  const resetFilters = () => {
+    setSelectedCategory("All");
+    setSelectedFuelType("All");
+    setSelectedTypes([]);
+    setPriceRange("all");
+    setOnlyAvailable(false);
+    setAreaQuery("");
+    setMaxDistanceKm(10);
+  };
+
+  const filteredVehicles = useMemo(() => {
+    const allowedHubIds = new Set(filteredHubs.map((h) => h.id));
+
+    const list = vehicles.filter((v) => {
+      if (v.retired) return false;
+
+      const typeMatch =
+        selectedTypes.length > 0
+          ? selectedTypes.includes(v.category)
+          : selectedCategory === "All" ||
+            v.category === selectedCategory ||
+            v.category.toLowerCase().includes(selectedCategory.toLowerCase()) ||
+            (selectedCategory === "Electric Two-Wheeler" && v.fuelType === "Electric");
+
+      const fuelMatch =
+        selectedFuelType === "All" || v.fuelType === selectedFuelType;
+
+      const daily = Number(v.dailyRate ?? 499);
+      const priceMatch =
+        priceRange === "all" ||
+        (priceRange === "under650" && daily < 650) ||
+        (priceRange === "650to850" && daily >= 650 && daily <= 850) ||
+        (priceRange === "over850" && daily > 850);
+
+      const hubMatch =
+        filteredHubs.length === 0 ? false : allowedHubIds.has(v.hubId);
+
+      const availMatch =
+        !onlyAvailable ||
+        checkVehicleAvailability(v, pickupDate, pickupTime, durationHours).available;
+
+      return typeMatch && fuelMatch && priceMatch && hubMatch && availMatch;
+    });
+
+    if (sortBy === "price-asc") {
+      return [...list].sort((a, b) => (a.dailyRate ?? 299) - (b.dailyRate ?? 299));
+    }
+    if (sortBy === "price-desc") {
+      return [...list].sort((a, b) => (b.dailyRate ?? 299) - (a.dailyRate ?? 299));
+    }
+    return [...list].sort((a, b) => (b.rating ?? 4.5) - (a.rating ?? 4.5));
+  }, [
+    vehicles,
+    filteredHubs,
+    selectedTypes,
+    selectedCategory,
+    selectedFuelType,
+    priceRange,
+    onlyAvailable,
+    checkVehicleAvailability,
+    pickupDate,
+    pickupTime,
+    durationHours,
+    sortBy,
+  ]);
+
+  const handleViewDetails = (vehicle) => {
+    setSelectedVehicle?.(vehicle);
+    if (vehicle.hubId) {
+      setSelectedHubId?.(vehicle.hubId);
+    }
+    navigate(`/vehicles/${vehicle.id}`, { state: { vehicle } });
+  };
+
+  const handleQuickCheckout = (vehicle, isAvailable) => {
+    if (!isAvailable) return;
+    setSelectedVehicle?.(vehicle);
+    if (vehicle.hubId) {
+      setSelectedHubId?.(vehicle.hubId);
+    }
+    navigate("/checkout", { state: { vehicle } });
+  };
+
+  return (
+    <section className="vehicles-page">
+      <div className="vehicles-container">
+        {/* Soft-Mint Top Banner */}
+        <div className="vehicles-banner">
+          <div className="vehicles-banner-copy">
+            <h1 className="vehicles-title">Our Bikes &amp; Scooters</h1>
+            <p className="vehicles-subtitle">
+              Find the perfect bike, scooter, or electric two-wheeler for your journey.
+            </p>
+          </div>
+          <div className="vehicles-banner-img">
+            <img
+              src={BANNER_BIKE}
+              alt="Motorcycle ready for rent"
+              onError={(e) => handleVehicleImageError(e, "Cruiser Bike", "Our Bikes")}
+            />
+          </div>
+        </div>
+
+        {/* Main 2-Column Discovery Layout */}
+        <div className="vehicles-layout">
+          {/* Left Filters Sidebar */}
+          <aside className="vehicles-sidebar">
+            <div className="vehicles-sidebar-head">
+              <h2>Filters</h2>
+              <button type="button" onClick={resetFilters} className="vehicles-reset-link">
+                Reset
+              </button>
+            </div>
+
+            <div className="vehicles-filter-group">
+              <h3>Vehicle Category</h3>
+              <label className="vehicles-check-row">
+                <input
+                  type="checkbox"
+                  checked={selectedTypes.length === 0 && selectedCategory === "All"}
+                  onChange={() => handleCategoryPill("All")}
+                />
+                <span>All Bikes &amp; Scooters</span>
+              </label>
+              {VEHICLE_TYPES.map((typeName) => (
+                <label key={typeName} className="vehicles-check-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedTypes.includes(typeName)}
+                    onChange={() => toggleType(typeName)}
+                  />
+                  <span>{typeName}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="vehicles-filter-group">
+              <h3>Fuel Type</h3>
+              <select
+                value={selectedFuelType}
+                onChange={(e) => setSelectedFuelType(e.target.value)}
+                className="vehicles-control"
+              >
+                {FUEL_TYPES.map((fuel) => (
+                  <option key={fuel} value={fuel}>
+                    {fuel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="vehicles-filter-group">
+              <h3>Price Range</h3>
+              {PRICE_RANGES.map((rng) => (
+                <label key={rng.id} className="vehicles-check-row">
+                  <input
+                    type="radio"
+                    name="priceRange"
+                    checked={priceRange === rng.id}
+                    onChange={() => setPriceRange(rng.id)}
+                  />
+                  <span>{rng.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="vehicles-filter-group">
+              <h3>Hub &amp; Ride Slot</h3>
+
+              <button
+                type="button"
+                onClick={detectUserLocation}
+                disabled={locationStatus.loading}
+                className="vehicles-gps-btn"
+              >
+                {locationStatus.loading ? "Detecting GPS..." : "Use Current Location"}
+              </button>
+
+              {userLocation && (
+                <div className="vehicles-gps-meta">
+                  <span>{userLocation.label}</span>
+                  <button type="button" onClick={clearUserLocation} className="vehicles-gps-reset">
+                    Reset
+                  </button>
+                </div>
+              )}
+
+              {locationStatus.error && (
+                <p className="vehicles-location-error">{locationStatus.error}</p>
+              )}
+
+              <label className="vehicles-field-label">
+                Area / Landmark
+                <input
+                  type="text"
+                  value={areaQuery}
+                  onChange={(e) => setAreaQuery(e.target.value)}
+                  placeholder="Sector 17, Elante..."
+                  className="vehicles-control"
+                />
+              </label>
+
+              <label className="vehicles-field-label">
+                <span>Max Distance: <strong>{maxDistanceKm} km</strong></span>
+                <input
+                  type="range"
+                  min="1"
+                  max="15"
+                  step="0.5"
+                  value={maxDistanceKm}
+                  onChange={(e) => setMaxDistanceKm(e.target.value)}
+                  className="vehicles-range"
+                />
+              </label>
+
+              <label className="vehicles-field-label">
+                Pickup Hub ({filteredHubs.length})
+                <select
+                  value={selectedHubId}
+                  onChange={(e) => setSelectedHubId(e.target.value)}
+                  className="vehicles-control"
+                >
+                  {filteredHubs.length === 0 ? (
+                    <option value="">No hubs within {maxDistanceKm} km</option>
+                  ) : (
+                    filteredHubs.map((hub) => (
+                      <option key={hub.id} value={hub.id}>
+                        {hub.name} ({hub.distanceKm} km)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+
+              <label className="vehicles-field-label">
+                Pickup Date
+                <input
+                  type="date"
+                  min={getTodayLocalDateStr()}
+                  value={clampNotPastDate(pickupDate) || getTodayLocalDateStr()}
+                  onChange={(e) => {
+                    const today = getTodayLocalDateStr();
+                    setPickupDate(e.target.value ? clampNotPastDate(e.target.value, today) : today);
+                  }}
+                  className="vehicles-control"
+                />
+              </label>
+
+              <div className="vehicles-mini-row">
+                <label className="vehicles-field-label">
+                  Time
+                  <input
+                    type="time"
+                    value={pickupTime}
+                    onChange={(e) => setPickupTime(e.target.value)}
+                    className="vehicles-control"
+                  />
+                </label>
+
+                <label className="vehicles-field-label">
+                  Hours
+                  <select
+                    value={durationHours}
+                    onChange={(e) => setDurationHours(Number(e.target.value))}
+                    className="vehicles-control"
+                  >
+                    {PRICING_SLABS.map((s) => (
+                      <option key={s.hours} value={s.hours}>
+                        {s.hours}h
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="vehicles-check-row">
+                <input
+                  type="checkbox"
+                  checked={onlyAvailable}
+                  onChange={(e) => setOnlyAvailable(e.target.checked)}
+                />
+                <span>Available for slot only</span>
+              </label>
+            </div>
+          </aside>
+
+          {/* Right Catalog Column */}
+          <div>
+            <div className="vehicles-cat-bar" role="group" aria-label="Filter by category">
+              {CATEGORY_PILLS.map((cat) => {
+                const isActive =
+                  cat === "All"
+                    ? selectedTypes.length === 0 && selectedCategory === "All"
+                    : selectedTypes.includes(cat) ||
+                      (selectedTypes.length === 0 && selectedCategory === cat);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategoryPill(cat)}
+                    className={`vehicles-cat-pill ${isActive ? "is-active" : ""}`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="vehicles-topbar">
+              <div className="vehicles-count">
+                Showing <strong>{filteredVehicles.length}</strong> vehicles
+                {selectedHub ? ` • Active: ${selectedHub.name}` : ""}
+              </div>
+
+              <div className="vehicles-topbar-actions">
+                <label className="vehicles-sort-label">
+                  <span>Sort By:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="vehicles-sort-select"
+                  >
+                    <option value="popular">Popular First</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="price-desc">Price: High to Low</option>
+                  </select>
+                </label>
+
+                <div className="vehicles-view-toggle" role="group" aria-label="Discovery view mode">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    className={`vehicles-view-btn ${viewMode === "list" ? "is-active" : ""}`}
+                  >
+                    List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("map")}
+                    className={`vehicles-view-btn ${viewMode === "map" ? "is-active" : ""}`}
+                  >
+                    Map
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {viewMode === "map" ? (
+              <div className="vehicles-map-shell">
+                <HubMapView vehicles={filteredVehicles} />
+              </div>
+            ) : filteredVehicles.length === 0 ? (
+              <div className="vehicles-empty-state">
+                No bikes or scooters match the active filters. Try clearing filters or increasing Max Distance.
+              </div>
+            ) : (
+              <div className="vehicles-grid">
+                {filteredVehicles.map((vehicle) => {
+                  const hubMatch = (hubs || []).find((h) => h.id === vehicle.hubId);
+                  const displayHub = hubMatch || selectedHub || null;
+                  const dailyRate = Number(vehicle.dailyRate ?? 299);
+                  const baseRental = calculateBaseRental(vehicle, durationHours);
+                  const availability = checkVehicleAvailability(
+                    vehicle,
+                    pickupDate,
+                    pickupTime,
+                    durationHours
+                  );
+                  const liked = !!favourites[vehicle.id];
+
+                  return (
+                    <article
+                      key={vehicle.id}
+                      className={`vehicles-card ${availability.available ? "" : "is-unavailable"}`}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Favourite ${vehicle.name}`}
+                        className={`vehicles-fav-btn ${liked ? "is-liked" : ""}`}
+                        onClick={() =>
+                          setFavourites((prev) => ({ ...prev, [vehicle.id]: !prev[vehicle.id] }))
+                        }
+                      >
+                        {liked ? "♥" : "♡"}
+                      </button>
+
+                      <div className="vehicles-card-media" onClick={() => handleViewDetails(vehicle)}>
+                        <img
+                          src={vehicle.image}
+                          alt={vehicle.name}
+                          onError={(e) =>
+                            handleVehicleImageError(e, vehicle.category, vehicle.name)
+                          }
+                        />
+                      </div>
+
+                      <div className="vehicles-card-body">
+                        <div>
+                          <div className="vehicles-card-kicker">
+                            {vehicle.specLine || `${vehicle.engineOrRange || "110cc"} • ${vehicle.transmission || "Automatic"} • ${vehicle.fuelType}`}
+                          </div>
+                          <h2 className="vehicles-card-title">{vehicle.name}</h2>
+
+                          <div className="vehicles-spec-tags">
+                            {(vehicle.specTags || [
+                              vehicle.engineOrRange || "110cc",
+                              vehicle.transmission || "Automatic",
+                              vehicle.category,
+                            ]).map((tag) => (
+                              <span key={tag} className="vehicles-spec-tag">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+
+                          <p className="vehicles-card-price">
+                            <strong>₹{dailyRate.toLocaleString("en-IN")}</strong> <span>/ day</span>
+                            <small> • {durationHours}h slot: ₹{baseRental.toLocaleString("en-IN")}</small>
+                          </p>
+
+                          <p className="vehicles-card-hub">
+                            ★ {vehicle.rating} ({Number(vehicle.reviewsCount || 0).toLocaleString("en-IN")} reviews) •{" "}
+                            {displayHub?.name || vehicle.hubName}
+                          </p>
+
+                          <p className="vehicles-inclusions">
+                            ✓ {vehicle.inclusions || "1 Free Helmet • 200 km/day limit • Well-Serviced"}
+                          </p>
+
+                          {!availability.available && (
+                            <span className="vehicles-status-badge is-blocked">
+                              {availability.reason}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="vehicles-card-actions">
+                          <button
+                            type="button"
+                            onClick={() => handleViewDetails(vehicle)}
+                            className={`vehicles-btn-primary ${
+                              availability.available ? "" : "is-muted"
+                            }`}
+                          >
+                            {availability.available ? "Rent Now" : "View Details"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!availability.available}
+                            onClick={() => handleQuickCheckout(vehicle, availability.available)}
+                            className="vehicles-btn-secondary"
+                          >
+                            Checkout
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

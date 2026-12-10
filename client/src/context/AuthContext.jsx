@@ -1,0 +1,318 @@
+import { createContext, useContext, useEffect, useState } from "react";
+
+const AuthContext = createContext(null);
+const STORAGE_KEY = "motoride_auth_v1";
+
+const INITIAL_DIRECTORY = [
+  {
+    id: "USR-101",
+    name: "Aarav Sharma",
+    email: "aarav.sharma@example.com",
+    phone: "+91 98765 43210",
+    emergencyContactName: "Rohan Sharma",
+    emergencyContactPhone: "+91 98765 00000",
+    kycStatus: "pending",
+    kycMethod: "DigiLocker / Offline Mask",
+    drivingLicenceNo: "HR06 20230012345",
+    licenseExpiry: "2026-12-28",
+    maskedIdNo: "XXXX-XXXX-4821",
+    dlFrontFile: "dl-front-aarav.jpg",
+    dlBackFile: "dl-back-aarav.jpg",
+    selfieMatched: false,
+    kycNote: "",
+  },
+  {
+    id: "USR-102",
+    name: "Priya Nair",
+    email: "priya.nair@example.com",
+    phone: "+91 98112 77440",
+    emergencyContactName: "Meera Nair",
+    emergencyContactPhone: "+91 98112 00112",
+    kycStatus: "verified",
+    kycMethod: "DigiLocker / Offline Mask",
+    drivingLicenceNo: "CH01 20210045912",
+    licenseExpiry: "2028-09-15",
+    maskedIdNo: "XXXX-XXXX-9104",
+    dlFrontFile: "dl-front-priya.jpg",
+    dlBackFile: "dl-back-priya.jpg",
+    selfieMatched: true,
+    kycNote: "Verified via DigiLocker match.",
+  },
+  {
+    id: "USR-103",
+    name: "Kabir Mehta",
+    email: "kabir.mehta@example.com",
+    phone: "+91 97800 55123",
+    emergencyContactName: "Vikram Mehta",
+    emergencyContactPhone: "+91 97800 00999",
+    kycStatus: "pending",
+    kycMethod: "DL + Offline Aadhaar",
+    drivingLicenceNo: "PB10 20200088123",
+    licenseExpiry: "2026-11-18",
+    maskedIdNo: "XXXX-XXXX-3372",
+    dlFrontFile: "dl-front-kabir.jpg",
+    dlBackFile: "dl-back-kabir.jpg",
+    selfieMatched: false,
+    kycNote: "Awaiting selfie & DL expiry renewal check.",
+  },
+  {
+    id: "USR-104",
+    name: "Rohan Verma",
+    email: "rohan.verma@example.com",
+    phone: "+91 91234 56780",
+    emergencyContactName: "Anil Verma",
+    emergencyContactPhone: "+91 91234 00120",
+    kycStatus: "verified",
+    kycMethod: "DigiLocker / Offline Mask",
+    drivingLicenceNo: "DL04 20220067410",
+    licenseExpiry: "2029-04-20",
+    maskedIdNo: "XXXX-XXXX-6619",
+    dlFrontFile: "dl-front-rohan.jpg",
+    dlBackFile: "dl-back-rohan.jpg",
+    selfieMatched: true,
+    kycNote: "Verified via DigiLocker match.",
+  },
+  {
+    id: "USR-105",
+    name: "Sneha Kulkarni",
+    email: "sneha.kulkarni@example.com",
+    phone: "+91 98201 66230",
+    emergencyContactName: "Prakash Kulkarni",
+    emergencyContactPhone: "+91 98201 00412",
+    kycStatus: "rejected",
+    kycMethod: "Manual DL Upload",
+    drivingLicenceNo: "MH12 20190031984",
+    licenseExpiry: "2027-07-08",
+    maskedIdNo: "XXXX-XXXX-1940",
+    dlFrontFile: "dl-front-sneha.jpg",
+    dlBackFile: "dl-back-sneha.jpg",
+    selfieMatched: false,
+    kycNote: "Blurry DL back image — re-upload requested.",
+  },
+];
+
+const STAFF_ACCOUNTS = [
+  { id: "STF-01", name: "Admin Lead", email: "admin@motoride.in", role: "admin" },
+  { id: "STF-02", name: "Fleet Lead", email: "fleet@motoride.in", role: "fleet" },
+  { id: "STF-03", name: "Support Lead", email: "support@motoride.in", role: "support" },
+];
+
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const saved = loadSavedState();
+
+  const [users, setUsers] = useState(() => {
+    const base = saved?.users;
+    if (!Array.isArray(base) || base.length === 0) return INITIAL_DIRECTORY;
+    const byId = new Map(INITIAL_DIRECTORY.map((u) => [u.id, u]));
+    return base.map((u) => ({
+      ...(byId.get(u.id) || {}),
+      ...u,
+      licenseExpiry: u.licenseExpiry || byId.get(u.id)?.licenseExpiry || "2028-06-30",
+    }));
+  });
+  const [customerSession, setCustomerSession] = useState(
+    saved?.customerSession || { isAuthenticated: false, userId: INITIAL_DIRECTORY[0].id }
+  );
+  const [staffSession, setStaffSession] = useState(
+    saved?.staffSession || { isAuthenticated: false, staff: null }
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ users, customerSession, staffSession })
+      );
+    } catch {
+      // Ignore storage quota issues in restricted browsers
+    }
+  }, [users, customerSession, staffSession]);
+
+  const activeCustomer =
+    users.find((u) => u.id === customerSession.userId) || users[0];
+
+  // Backward-compatible user object for existing customer screens
+  const user = {
+    ...activeCustomer,
+    isAuthenticated: customerSession.isAuthenticated,
+    role: staffSession.isAuthenticated ? staffSession.staff.role : "customer",
+  };
+
+  const loginWithOtp = (phone) => {
+    const cleanPhone = (phone || "").trim();
+    const matched =
+      users.find((u) => u.phone.replace(/\s+/g, "") === cleanPhone.replace(/\s+/g, "")) ||
+      activeCustomer;
+
+    setCustomerSession({ isAuthenticated: true, userId: matched.id });
+  };
+
+  const registerUser = ({ name, email, phone, emergencyContactName, emergencyContactPhone }) => {
+    const newId = `USR-${Date.now().toString().slice(-4)}`;
+    const newUser = {
+      id: newId,
+      name: name || "New Rider",
+      email: email || "",
+      phone: phone || "+91 90000 00000",
+      emergencyContactName: emergencyContactName || "",
+      emergencyContactPhone: emergencyContactPhone || "",
+      kycStatus: "pending",
+      kycMethod: "DigiLocker / Offline Mask",
+      drivingLicenceNo: "",
+      maskedIdNo: "",
+      dlFrontFile: "",
+      dlBackFile: "",
+      selfieMatched: false,
+      kycNote: "KYC pending submission.",
+    };
+
+    setUsers((prev) => [newUser, ...prev]);
+    setCustomerSession({ isAuthenticated: true, userId: newId });
+  };
+
+  const logoutUser = () => {
+    setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
+  };
+
+  const loginStaff = ({ email, role }) => {
+    const matched =
+      STAFF_ACCOUNTS.find(
+        (s) => s.email.toLowerCase() === (email || "").trim().toLowerCase()
+      ) || {
+        id: "STF-CUSTOM",
+        name: role === "fleet" ? "Fleet Manager" : role === "support" ? "Support Executive" : "System Admin",
+        email: email || "staff@motoride.in",
+        role: role || "admin",
+      };
+
+    setStaffSession({
+      isAuthenticated: true,
+      staff: { ...matched, role: role || matched.role },
+    });
+  };
+
+  const logoutStaff = () => {
+    setStaffSession({ isAuthenticated: false, staff: null });
+  };
+
+  const updateProfile = (updates) => {
+    setUsers((prev) =>
+      prev.map((u) => (u.id === activeCustomer.id ? { ...u, ...updates } : u))
+    );
+  };
+
+  // One-time KYC: once verified, keeps verified state unless reset/blocked/rejected
+  const submitKycVerification = ({
+    name,
+    email,
+    drivingLicenceNo,
+    kycMethod,
+    emergencyContactName,
+    emergencyContactPhone,
+    dlFrontFile,
+    dlBackFile,
+    selfieMatched,
+  }) => {
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== activeCustomer.id) return u;
+        const nextStatus =
+          u.kycStatus === "blocked"
+            ? "blocked"
+            : u.kycStatus === "verified"
+            ? "verified"
+            : "verified";
+        return {
+          ...u,
+          name: name ?? u.name,
+          email: email ?? u.email,
+          drivingLicenceNo: drivingLicenceNo ?? u.drivingLicenceNo,
+          kycMethod: kycMethod ?? u.kycMethod,
+          emergencyContactName: emergencyContactName ?? u.emergencyContactName,
+          emergencyContactPhone: emergencyContactPhone ?? u.emergencyContactPhone,
+          dlFrontFile: dlFrontFile ?? u.dlFrontFile,
+          dlBackFile: dlBackFile ?? u.dlBackFile,
+          selfieMatched: Boolean(selfieMatched),
+          kycStatus: nextStatus,
+        };
+      })
+    );
+  };
+
+  const verifyKyc = () => {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === activeCustomer.id
+          ? { ...u, kycStatus: "verified", kycNote: "Verified for one-time KYC." }
+          : u
+      )
+    );
+  };
+
+  const resetKyc = () => {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === activeCustomer.id
+          ? { ...u, kycStatus: "pending", selfieMatched: false, kycNote: "Reset to pending." }
+          : u
+      )
+    );
+  };
+
+  const reviewUserKyc = (userId, nextStatus, kycNote = "") => {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === userId
+          ? {
+              ...u,
+              kycStatus: nextStatus,
+              selfieMatched: nextStatus === "verified" ? true : u.selfieMatched,
+              kycNote: kycNote || u.kycNote,
+            }
+          : u
+      )
+    );
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        users,
+        isCustomerLoggedIn: customerSession.isAuthenticated,
+        isStaffLoggedIn: staffSession.isAuthenticated,
+        staffUser: staffSession.staff,
+        loginWithOtp,
+        registerUser,
+        logoutUser,
+        loginStaff,
+        logoutStaff,
+        updateProfile,
+        submitKycVerification,
+        verifyKyc,
+        resetKyc,
+        reviewUserKyc,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used inside AuthProvider");
+  }
+  return ctx;
+}

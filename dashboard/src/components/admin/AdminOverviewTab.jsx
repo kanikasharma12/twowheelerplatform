@@ -1,0 +1,266 @@
+/**
+ * Admin Dashboard Executive Overview Tab
+ * Renders 4 executive KPI cards (Net Rental Revenue, Active & Overdue Rentals,
+ * Total Bookings, Fleet Utilisation with progress bar) + Operational Attention Queue
+ * + vertical Recent Audit Trail timeline.
+ */
+import { useAuth } from "../../context/AuthContext";
+import { useBooking } from "../../context/BookingContext";
+
+function getTimelineDotClass(action = "") {
+  const act = String(action).toUpperCase();
+  if (act.includes("MAINT") || act.includes("LATE") || act.includes("CANCEL")) {
+    return "is-amber";
+  }
+  if (act.includes("CONFIRM") || act.includes("VERIFY") || act.includes("COMPLETE")) {
+    return "is-green";
+  }
+  return "is-blue";
+}
+
+function getShortEventTag(log) {
+  const act = String(log?.action || "").toUpperCase();
+  if (act.includes("KYC")) return "KYC";
+  if (act.includes("MAINT") || act.includes("VEHICLE") || act.includes("FLEET")) return "FLEET";
+  if (act.includes("REFUND") || act.includes("DISPUTE")) return "SUPPORT";
+  return String(log?.actorRole || "OPS").toUpperCase();
+}
+
+export default function AdminOverviewTab({ onNavigateTab }) {
+  const { users } = useAuth();
+  const { vehicles, rides, auditLogs, supportTickets } = useBooking();
+
+  const activeFleet = vehicles.filter((v) => !v.retired);
+  const availableCount = activeFleet.filter((v) => v.available && !v.maintenance).length;
+  const maintenanceCount = activeFleet.filter((v) => v.maintenance).length;
+
+  const overdueCount = rides.filter((r) => r.status === "Overdue").length;
+  const inTransitCount = rides.filter((r) => r.status === "Active").length;
+  const activeRentalsCount = overdueCount + inTransitCount;
+  const confirmedCount = rides.filter((r) => r.status === "Confirmed").length;
+  const completedCount = rides.filter((r) => r.status === "Completed").length;
+
+  const grossCollected = rides.reduce((sum, r) => sum + (r.totalPaid || 0), 0);
+  const rentalRevenue = rides
+    .filter((r) => r.status !== "Cancelled")
+    .reduce(
+      (sum, r) =>
+        sum +
+        Math.max(0, (r.totalPaid || 0) - (r.securityDeposit || 0)) +
+        (r.lateFee || 0) +
+        (r.damageDeduction || 0),
+      0
+    );
+
+  // Fleet utilisation %: booked hours across non-cancelled rides vs 12h/day capacity
+  const bookedHours = rides
+    .filter((r) => r.status !== "Cancelled")
+    .reduce((sum, r) => sum + (r.durationHours || 0), 0);
+  const capacityHours = Math.max(1, activeFleet.length * 12);
+  const utilisationPct = Math.min(100, Math.round((bookedHours / capacityHours) * 100));
+
+  const pendingKycCount = users.filter((u) => u.kycStatus === "pending").length;
+  const openTicketsCount = supportTickets.filter((t) => t.status !== "Resolved").length;
+
+  const queueItems = [
+    {
+      id: "queue-kyc",
+      title: "Pending KYC Reviews",
+      subtitle: "Driver licence & ID checks waiting approval",
+      pill: `${pendingKycCount} Pending Reviews`,
+      tone: pendingKycCount > 0 ? "is-amber" : "is-green",
+      targetTab: "users",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      ),
+    },
+    {
+      id: "queue-maint",
+      title: "Workshop & Maintenance Queue",
+      subtitle: "Two-wheelers scheduled for brake/hub inspection",
+      pill: `${maintenanceCount} In Workshop`,
+      tone: maintenanceCount > 0 ? "is-amber" : "is-green",
+      targetTab: "fleet",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        </svg>
+      ),
+    },
+    {
+      id: "queue-disputes",
+      title: "Support Tickets & Deposit Disputes",
+      subtitle: "Open rider grace-period or refund reviews",
+      pill: `${openTicketsCount} Urgent Disputes`,
+      tone: openTicketsCount > 0 ? "is-red" : "is-green",
+      targetTab: "bookings",
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      {/* 4 Executive KPI Cards */}
+      <div className="mr-adm-kpi-grid">
+        {/* 1) Net Rental Revenue */}
+        <article className="mr-adm-kpi-card">
+          <div className="mr-adm-kpi-top">
+            <span className="mr-adm-kpi-label">Net Rental Revenue</span>
+            <span className="mr-adm-kpi-ico is-green" aria-hidden="true">
+              <strong style={{ fontSize: "0.95rem", fontWeight: 800 }}>₹</strong>
+            </span>
+          </div>
+          <div className="mr-adm-kpi-val-row">
+            <strong className="mr-adm-kpi-value">
+              ₹{Number(rentalRevenue).toLocaleString("en-IN")}
+            </strong>
+            <span className="mr-adm-trend-pill">+14.2%</span>
+          </div>
+          <div className="mr-adm-kpi-sub">
+            Gross collected: ₹{Number(grossCollected).toLocaleString("en-IN")}
+          </div>
+        </article>
+
+        {/* 2) Active & Overdue Rentals */}
+        <article className="mr-adm-kpi-card">
+          <div className="mr-adm-kpi-top">
+            <span className="mr-adm-kpi-label">Active &amp; Overdue Rentals</span>
+            <span className="mr-adm-kpi-ico is-amber" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </span>
+          </div>
+          <div className="mr-adm-kpi-val-row">
+            <strong className="mr-adm-kpi-value">{activeRentalsCount}</strong>
+          </div>
+          <div className="mr-adm-kpi-sub">
+            {overdueCount} overdue • {inTransitCount} in transit
+          </div>
+        </article>
+
+        {/* 3) Total Bookings */}
+        <article className="mr-adm-kpi-card">
+          <div className="mr-adm-kpi-top">
+            <span className="mr-adm-kpi-label">Total Bookings</span>
+            <span className="mr-adm-kpi-ico is-slate" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </span>
+          </div>
+          <div className="mr-adm-kpi-val-row">
+            <strong className="mr-adm-kpi-value">{rides.length}</strong>
+          </div>
+          <div className="mr-adm-kpi-sub">
+            {completedCount} completed • {confirmedCount} upcoming
+          </div>
+        </article>
+
+        {/* 4) Fleet Utilisation */}
+        <article className="mr-adm-kpi-card">
+          <div className="mr-adm-kpi-top">
+            <span className="mr-adm-kpi-label">Fleet Utilisation</span>
+            <span className="mr-adm-kpi-ico is-green" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="5.5" cy="17.5" r="3" />
+                <circle cx="18.5" cy="17.5" r="3" />
+                <path d="M9 17.5h6l-1.8-6.5H9.5" />
+                <path d="M13.5 11h3.5l1.5 6.5" />
+              </svg>
+            </span>
+          </div>
+          <div className="mr-adm-kpi-val-row">
+            <strong className="mr-adm-kpi-value">{utilisationPct}%</strong>
+          </div>
+          <div className="mr-adm-kpi-sub">
+            {availableCount}/{activeFleet.length} ready • {maintenanceCount} maint.
+          </div>
+          <div className="mr-adm-progress-track" aria-hidden="true">
+            <div
+              className="mr-adm-progress-fill"
+              style={{ width: `${Math.max(8, utilisationPct)}%` }}
+            />
+          </div>
+        </article>
+      </div>
+
+      {/* Middle Row: Attention Queue + Recent Audit Trail */}
+      <div className="mr-adm-mid-grid">
+        <section className="mr-adm-panel" aria-label="Operational Attention Queue">
+          <div className="mr-adm-panel-head">
+            <h2 className="mr-adm-panel-title">Operational Attention Queue</h2>
+            <span className="mr-adm-panel-badge">Click item to review</span>
+          </div>
+
+          <div className="mr-adm-queue-list">
+            {queueItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="mr-adm-queue-row"
+                onClick={() => onNavigateTab?.(item.targetTab)}
+              >
+                <div className="mr-adm-queue-left">
+                  <span className={`mr-adm-queue-ico ${item.tone}`} aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="mr-adm-queue-label">{item.title}</div>
+                    <div className="mr-adm-queue-sub">{item.subtitle}</div>
+                  </div>
+                </div>
+
+                <div className="mr-adm-queue-right">
+                  <span className={`mr-adm-pill ${item.tone}`}>{item.pill}</span>
+                  <span className="mr-adm-chevron" aria-hidden="true">&gt;</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="mr-adm-panel" aria-label="Recent Audit Trail">
+          <div className="mr-adm-panel-head">
+            <h2 className="mr-adm-panel-title">Recent Audit Trail</h2>
+            <span className="mr-adm-panel-badge">Live operations feed</span>
+          </div>
+
+          <div className="mr-adm-timeline">
+            {auditLogs.slice(0, 6).map((log) => (
+              <div key={log.id} className="mr-adm-tl-item">
+                <span className={`mr-adm-tl-dot ${getTimelineDotClass(log.action)}`} aria-hidden="true" />
+                <div className="mr-adm-tl-top">
+                  <div className="mr-adm-tl-meta">
+                    <span className="mr-adm-tl-tag">{getShortEventTag(log)}</span>
+                    <span className="mr-adm-tl-target">{log.targetId}</span>
+                  </div>
+                  <span className="mr-adm-tl-time">{log.timestamp}</span>
+                </div>
+                <div className="mr-adm-tl-desc" title={log.details}>
+                  {log.details}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

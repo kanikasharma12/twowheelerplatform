@@ -1,0 +1,127 @@
+/**
+ * Dedicated Pricing Plans page (/pricing) with 3 side-by-side plan cards
+ * (Daily, Weekly Popular, Monthly) and hourly slab reference in white + #16A34A theme.
+ */
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useBooking } from "../context/BookingContext";
+import { PRICING_SLABS } from "../data/mockVehicles";
+
+const PRICING_PLANS = [
+  {
+    name: "Daily Plan",
+    subtitle: "Perfect for short city rides",
+    price: "₹499",
+    unit: "/day",
+    popular: false,
+    hoursPreset: 24,
+    features: ["1 Free Helmet", "200 km/day Limit", "Well-Serviced Fleet"],
+  },
+  {
+    name: "Weekly Plan",
+    subtitle: "Best value for regular riders",
+    price: "₹1,899",
+    unit: "/week",
+    popular: true,
+    hoursPreset: 24,
+    features: ["Free Helmet", "24/7 Priority Support", "Unlimited Kilometres"],
+  },
+  {
+    name: "Monthly Plan",
+    subtitle: "For long-term two-wheeler explorers",
+    price: "₹3,499",
+    unit: "/month",
+    popular: false,
+    hoursPreset: 24,
+    features: ["Free Helmet", "24/7 Priority Support", "Maintenance Included"],
+  },
+];
+
+export default function PricingPage() {
+  const navigate = useNavigate();
+  const booking = useBooking() || {};
+  const [selectedPlan, setSelectedPlan] = useState("");
+
+  const handleChoosePlan = (hoursPreset, planName) => {
+    setSelectedPlan(planName);
+    booking.setDurationHours?.(hoursPreset);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    navigate("/vehicles");
+  };
+
+  return (
+    <section className="mr-page-section">
+      <div className="mr-page-header is-centered">
+        <span className="mr-page-pill">Transparent Two-Wheeler Rates</span>
+        <h1 className="mr-page-title">Flexible Pricing Plans</h1>
+        <p className="mr-page-subtitle">
+          Choose a plan that fits your riding needs — reliable scooters, commuter bikes, and electric rides with zero hidden fees.
+        </p>
+      </div>
+
+      {/* 3 Plan Cards */}
+      <div className="mr-pricing-grid">
+        {PRICING_PLANS.map((plan) => (
+          <article
+            key={plan.name}
+            className={`mr-pricing-card${plan.popular ? " is-popular" : ""}`}
+          >
+            {plan.popular && <span className="mr-pricing-badge">Popular</span>}
+
+            <h2 className="mr-pricing-name">{plan.name}</h2>
+            <p className="mr-pricing-desc">{plan.subtitle}</p>
+
+            <div className="mr-pricing-price-row">
+              <strong className="mr-pricing-amount">{plan.price}</strong>
+              <span className="mr-pricing-unit">{plan.unit}</span>
+            </div>
+
+            <ul className="mr-pricing-features">
+              {plan.features.map((feat) => (
+                <li key={feat} className="mr-pricing-feature">
+                  <span className="mr-pricing-check" aria-hidden="true">✓</span>
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => handleChoosePlan(plan.hoursPreset, plan.name)}
+              className="mr-pricing-btn"
+            >
+              {selectedPlan === plan.name ? "Selected — Opening Bikes..." : "Choose Plan"}
+            </button>
+          </article>
+        ))}
+      </div>
+
+      {/* Hourly Slabs Reference */}
+      <div className="mr-pricing-slabs-box">
+        <h2 className="mr-pricing-slabs-title">Hourly Rental Slabs (Starting ₹49/hr)</h2>
+        <p className="mr-pricing-slabs-sub">
+          Need a scooter or bike for a few hours? Pick an hourly slab below to jump right into our fleet.
+        </p>
+
+        <div className="mr-pricing-slabs-grid">
+          {PRICING_SLABS.map((slab) => (
+            <button
+              key={slab.hours}
+              type="button"
+              onClick={() => handleChoosePlan(slab.hours, `${slab.hours}-Hour Pass`)}
+              className="mr-pricing-slab-card"
+            >
+              <span style={{ fontSize: "0.78rem", fontWeight: "600", color: "#64748b" }}>
+                {slab.hours} {slab.hours === 1 ? "Hour" : "Hours"}
+              </span>
+              <strong style={{ fontSize: "1.08rem", fontWeight: "800", color: "#16A34A" }}>
+                ₹{slab.price}
+              </strong>
+              <span style={{ fontSize: "0.74rem", color: "#475569" }}>₹{slab.perHour}/hr</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
