@@ -98,7 +98,7 @@ export default function AdminOverviewTab({ onNavigateTab }) {
       subtitle: "Open rider grace-period or refund reviews",
       pill: `${openTicketsCount} Urgent Disputes`,
       tone: openTicketsCount > 0 ? "is-red" : "is-green",
-      targetTab: "bookings",
+      targetTab: "support",
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" />

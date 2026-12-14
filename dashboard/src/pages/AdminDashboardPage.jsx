@@ -11,9 +11,14 @@ import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
 import AdminOverviewTab from "../components/admin/AdminOverviewTab";
 import AdminUsersKycTab from "../components/admin/AdminUsersKycTab";
-import AdminFleetTab from "../components/admin/AdminFleetTab";
-import AdminPricingCouponsTab from "../components/admin/AdminPricingCouponsTab";
-import AdminBookingsSupportTab from "../components/admin/AdminBookingsSupportTab";
+import AdminVehiclesTab from "../components/admin/AdminVehiclesTab";
+import AdminFleetOperationsTab from "../components/admin/AdminFleetOperationsTab";
+import AdminPricingTab from "../components/admin/AdminPricingTab";
+import AdminBookingManagementTab from "../components/admin/AdminBookingManagementTab";
+import AdminPaymentManagementTab from "../components/admin/AdminPaymentManagementTab";
+import AdminCouponManagementTab from "../components/admin/AdminCouponManagementTab";
+import AdminReportsTab from "../components/admin/AdminReportsTab";
+import AdminSupportTab from "../components/admin/AdminSupportTab";
 import InvoiceModal from "../components/ride/InvoiceModal";
 import {
   buildAdminCustomerRecords,
@@ -39,35 +44,75 @@ const ALL_TABS = [
   },
   {
     id: "users",
-    section: "OPERATIONS",
-    label: "Users & KYC",
+    section: "ADMIN PANEL",
+    label: "User Management",
     headerTitle: "Users & KYC Verification",
     headerSub: "Approve driving licences, inspect documents, and manage rider profiles",
     roles: ["admin", "support"],
   },
   {
-    id: "fleet",
-    section: "OPERATIONS",
-    label: "Vehicles & Fleet",
-    headerTitle: "Vehicles & Fleet",
-    headerSub: "Add two-wheelers, manage hub allocation, and track workshop readiness",
+    id: "vehicles",
+    section: "ADMIN PANEL",
+    label: "Vehicle Management",
+    headerTitle: "Vehicle Management",
+    headerSub: "Manage vehicle details, registration documents, insurance, and photos",
     roles: ["admin", "fleet"],
   },
   {
+    id: "pricing",
+    section: "ADMIN PANEL",
+    label: "Pricing Management",
+    headerTitle: "Pricing Management",
+    headerSub: "Configure hourly and daily rates, late fees, and security deposits",
+    roles: ["admin"],
+  },
+  {
     id: "bookings",
-    section: "OPERATIONS",
-    label: "Bookings & Refunds",
-    headerTitle: "Bookings & Refunds",
-    headerSub: "Track active rides, settle deposits, and resolve support disputes",
+    section: "ADMIN PANEL",
+    label: "Booking Management",
+    headerTitle: "Booking Management",
+    headerSub: "Booking operations and ride lifecycle tools",
     roles: ["admin", "support"],
   },
   {
-    id: "pricing",
-    section: "GROWTH",
-    label: "Pricing & Coupons",
-    headerTitle: "Pricing & Coupons",
-    headerSub: "Configure hourly/daily rates and promo coupon campaigns",
+    id: "fleet",
+    section: "ADMIN PANEL",
+    label: "Fleet Management",
+    headerTitle: "Fleet Management",
+    headerSub: "Manage availability, handover and return inspections, and maintenance",
+    roles: ["admin", "fleet"],
+  },
+  {
+    id: "payments",
+    section: "ADMIN PANEL",
+    label: "Payment Management",
+    headerTitle: "Payment Management",
+    headerSub: "Track rental payments, refunds, invoices, and deposit settlements",
     roles: ["admin"],
+  },
+  {
+    id: "coupons",
+    section: "ADMIN PANEL",
+    label: "Coupon Management",
+    headerTitle: "Coupon Management",
+    headerSub: "Create offers, manage validity and usage, and control activation",
+    roles: ["admin"],
+  },
+  {
+    id: "reports",
+    section: "ADMIN PANEL",
+    label: "Reports",
+    headerTitle: "Reports",
+    headerSub: "Explore revenue, fleet utilisation, and customer analytics",
+    roles: ["admin"],
+  },
+  {
+    id: "support",
+    section: "ADMIN PANEL",
+    label: "Support",
+    headerTitle: "Support",
+    headerSub: "Manage customer complaints, payment disputes, and support replies",
+    roles: ["admin", "support"],
   },
 ];
 
@@ -92,6 +137,16 @@ function renderNavIcon(tabId) {
       </svg>
     );
   }
+  if (tabId === "vehicles") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 17h14l-1.5-6h-11L5 17Z" />
+        <circle cx="7.5" cy="17.5" r="2.5" />
+        <circle cx="16.5" cy="17.5" r="2.5" />
+        <path d="M8 11 9.5 7h5L16 11" />
+      </svg>
+    );
+  }
   if (tabId === "fleet") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -112,6 +167,30 @@ function renderNavIcon(tabId) {
       </svg>
     );
   }
+  if (tabId === "payments") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M2 10h20" />
+        <path d="M6 15h3" />
+      </svg>
+    );
+  }
+  if (tabId === "reports") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18" />
+        <path d="m19 9-5 5-4-4-5 5" />
+      </svg>
+    );
+  }
+  if (tabId === "support") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+      </svg>
+    );
+  }
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />
@@ -124,9 +203,14 @@ function getTabFromPath(pathname) {
   const cleanPath = pathname.replace(/^\/(admin\/)?/, "").toLowerCase();
   if (!cleanPath || cleanPath === "dashboard" || cleanPath === "overview") return "overview";
   if (cleanPath.startsWith("users") || cleanPath.startsWith("kyc")) return "users";
-  if (cleanPath.startsWith("fleet") || cleanPath.startsWith("vehicles-fleet")) return "fleet";
-  if (cleanPath.startsWith("pricing") || cleanPath.startsWith("coupons")) return "pricing";
-  if (cleanPath.startsWith("bookings") || cleanPath.startsWith("support")) return "bookings";
+  if (cleanPath.startsWith("vehicles") || cleanPath.startsWith("vehicle-management")) return "vehicles";
+  if (cleanPath.startsWith("fleet")) return "fleet";
+  if (cleanPath.startsWith("pricing")) return "pricing";
+  if (cleanPath.startsWith("bookings")) return "bookings";
+  if (cleanPath.startsWith("payments")) return "payments";
+  if (cleanPath.startsWith("coupons")) return "coupons";
+  if (cleanPath.startsWith("reports")) return "reports";
+  if (cleanPath.startsWith("support")) return "support";
   return "overview";
 }
 
@@ -307,7 +391,7 @@ export default function AdminDashboardPage() {
             {(isAdmin || activeRole === "fleet") && (
               <button
                 type="button"
-                onClick={() => handleSelectTab("fleet")}
+                onClick={() => handleSelectTab("vehicles")}
                 className="mr-adm-btn-primary"
               >
                 + Add Bike
@@ -539,9 +623,14 @@ export default function AdminDashboardPage() {
           )}
 
           {effectiveTab === "users" && <AdminUsersKycTab />}
-          {effectiveTab === "fleet" && <AdminFleetTab />}
-          {effectiveTab === "pricing" && <AdminPricingCouponsTab />}
-          {effectiveTab === "bookings" && <AdminBookingsSupportTab />}
+          {effectiveTab === "vehicles" && <AdminVehiclesTab />}
+          {effectiveTab === "pricing" && <AdminPricingTab />}
+          {effectiveTab === "fleet" && <AdminFleetOperationsTab />}
+          {effectiveTab === "bookings" && <AdminBookingManagementTab />}
+          {effectiveTab === "payments" && <AdminPaymentManagementTab />}
+          {effectiveTab === "coupons" && <AdminCouponManagementTab />}
+          {effectiveTab === "reports" && <AdminReportsTab />}
+          {effectiveTab === "support" && <AdminSupportTab />}
         </div>
 
         {/* Customer & Ride Quick Inspection Modal */}

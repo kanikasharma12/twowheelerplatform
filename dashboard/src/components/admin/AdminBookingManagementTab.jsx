@@ -1,0 +1,182 @@
+import { useMemo, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import { useBooking } from "../../context/BookingContext";
+
+const EMPTY_DRAFT = {
+  hubId: "",
+  vehicleId: "",
+  pickupDate: "",
+  pickupTime: "",
+  durationHours: 1,
+  status: "Confirmed",
+  adjustmentAmount: 0,
+  reason: "",
+};
+
+function getFilterStatus(ride, filter) {
+  if (filter === "Upcoming") return ride.status === "Confirmed";
+  if (filter === "Active") return ride.status === "Active" || ride.status === "Overdue";
+  return filter === "All" || ride.status === filter;
+}
+
+export default function AdminBookingManagementTab() {
+  const { staffUser } = useAuth();
+  const { rides, vehicles, hubs, adminModifyBooking, adminCancelBooking } = useBooking();
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [editingId, setEditingId] = useState("");
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const [cancelId, setCancelId] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  const [historyId, setHistoryId] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const filteredRides = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return rides.filter((ride) => {
+      if (!getFilterStatus(ride, filter)) return false;
+      return !query || [ride.id, ride.vehicle?.name, ride.customerName, ride.customerEmail]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+    });
+  }, [rides, filter, search]);
+
+  const startEditing = (ride) => {
+    setEditingId(ride.id);
+    setCancelId("");
+    setDraft({
+      hubId: ride.hubId,
+      vehicleId: ride.vehicle?.id || "",
+      pickupDate: ride.pickupDate || "",
+      pickupTime: ride.pickupTime || "10:00",
+      durationHours: ride.durationHours || 1,
+      status: ride.status || "Confirmed",
+      adjustmentAmount: 0,
+      reason: "",
+    });
+    setError("");
+  };
+
+  const saveOverride = (event) => {
+    event.preventDefault();
+    const result = adminModifyBooking(editingId, draft, staffUser?.role || "admin");
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage(`Booking ${editingId} updated. The reason is recorded in its history and the dashboard audit trail.`);
+    setError("");
+    setEditingId("");
+  };
+
+  const cancelBooking = (event) => {
+    event.preventDefault();
+    const result = adminCancelBooking(cancelId, cancelReason, staffUser?.role || "admin");
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage(`Booking ${cancelId} cancelled and added to the audit trail.`);
+    setError("");
+    setCancelId("");
+    setCancelReason("");
+  };
+
+  return (
+    <div className="mra-stack">
+      {message && <div className="mra-success" role="status">{message}</div>}
+      {error && <div className="mra-error" role="alert">{error}</div>}
+      <section className="mr-adm-panel">
+        <div className="mr-adm-table-head">
+          <div>
+            <h2 className="mr-adm-panel-title">Bookings ({filteredRides.length})</h2>
+            <p className="mr-adm-table-sub">Filter bookings, modify assignments and schedules, or record a reasoned manual override.</p>
+          </div>
+          <div className="mr-adm-table-controls">
+            <input
+              className="mr-adm-search-input"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search booking, rider, vehicle"
+              aria-label="Search bookings"
+            />
+            <select className="mr-adm-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter bookings">
+              {["All", "Upcoming", "Active", "Completed", "Cancelled"].map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="mr-adm-table-wrap">
+          <table className="mr-adm-table">
+            <thead>
+              <tr><th>BOOKING / RIDER</th><th>VEHICLE / SLOT</th><th>STATUS</th><th>PAID / ADJUSTMENT</th><th>ACTIONS</th></tr>
+            </thead>
+            <tbody>
+              {filteredRides.length === 0 ? (
+                <tr><td className="mr-adm-empty-row" colSpan={5}>No bookings match this filter.</td></tr>
+              ) : filteredRides.map((ride) => (
+                <tr key={ride.id}>
+                  <td><strong>{ride.id}</strong><div className="mr-adm-booking-id">{ride.customerName || ride.customerEmail || "Rider"}</div></td>
+                  <td>{ride.vehicle?.name || "Vehicle"}<div className="mr-adm-booking-id">{ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div></td>
+                  <td><span className={`mr-adm-pill ${ride.status === "Completed" ? "is-green" : ride.status === "Cancelled" ? "is-slate" : ride.status === "Overdue" ? "is-red" : "is-amber"}`}>{ride.status}</span></td>
+                  <td>Booking total: ₹{Number(ride.bookingTotal ?? ride.totalPaid ?? 0).toLocaleString("en-IN")}<div className="mr-adm-booking-id">Paid: ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</div>
+                    {ride.manualAdjustmentTotal ? <div className="mr-adm-booking-id">Net adjustment: ₹{ride.manualAdjustmentTotal}</div> : null}
+                  </td>
+                  <td>
+                    <div className="mra-actions">
+                      <button type="button" className="mr-adm-view-btn" onClick={() => startEditing(ride)}>Modify / Override</button>
+                      <button type="button" className="mr-adm-view-btn" onClick={() => setHistoryId(historyId === ride.id ? "" : ride.id)}>History</button>
+                      {ride.status !== "Cancelled" && ride.status !== "Completed" && (
+                        <button type="button" className="mra-btn-danger" onClick={() => { setCancelId(ride.id); setEditingId(""); setError(""); }}>Cancel</button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {editingId && (
+          <form className="mra-inline-form" onSubmit={saveOverride}>
+            <h3>Manual override · {editingId}</h3>
+            <p className="mr-adm-table-sub">The mandatory reason is added to booking history and the Dashboard audit trail. Adjustment may be negative to waive a charge.</p>
+            <div className="mra-form-grid">
+              <label className="mra-field"><span>Pickup hub</span><select required value={draft.hubId} onChange={(e) => setDraft((d) => ({ ...d, hubId: e.target.value }))}>{hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}</select></label>
+              <label className="mra-field"><span>Assigned vehicle</span><select required value={draft.vehicleId} onChange={(e) => setDraft((d) => ({ ...d, vehicleId: e.target.value }))}>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.name}{vehicle.retired ? " (retired)" : ""}</option>)}</select></label>
+              <label className="mra-field"><span>Pickup date</span><input type="date" required value={draft.pickupDate} onChange={(e) => setDraft((d) => ({ ...d, pickupDate: e.target.value }))} /></label>
+              <label className="mra-field"><span>Pickup time</span><input type="time" required value={draft.pickupTime} onChange={(e) => setDraft((d) => ({ ...d, pickupTime: e.target.value }))} /></label>
+              <label className="mra-field"><span>Duration (hours)</span><input type="number" min="1" max="720" required value={draft.durationHours} onChange={(e) => setDraft((d) => ({ ...d, durationHours: Number(e.target.value) }))} /></label>
+              <label className="mra-field"><span>Force status</span><select value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{["Confirmed", "Active", "Overdue", "Completed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>
+              <label className="mra-field"><span>Charge adjustment (₹)</span><input type="number" step="1" value={draft.adjustmentAmount} onChange={(e) => setDraft((d) => ({ ...d, adjustmentAmount: e.target.value }))} /></label>
+              <label className="mra-field mra-field-wide"><span>Reason (required)</span><textarea required minLength={3} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="Explain why this booking is being overridden" rows={2} /></label>
+            </div>
+            <div className="mra-actions"><button type="submit" className="mr-adm-btn-primary">Apply override</button><button type="button" className="mr-adm-btn-secondary" onClick={() => setEditingId("")}>Close</button></div>
+          </form>
+        )}
+
+        {cancelId && (
+          <form className="mra-inline-form" onSubmit={cancelBooking}>
+            <h3>Cancel booking · {cancelId}</h3>
+            <label className="mra-field"><span>Cancellation reason (required)</span><textarea required minLength={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={2} /></label>
+            <div className="mra-actions"><button type="submit" className="mra-btn-danger">Confirm cancellation</button><button type="button" className="mr-adm-btn-secondary" onClick={() => setCancelId("")}>Keep booking</button></div>
+          </form>
+        )}
+
+        {historyId && (() => {
+          const ride = rides.find((item) => item.id === historyId);
+          const history = ride?.bookingHistory || [];
+          return (
+            <div className="mra-inline-form">
+              <h3>Booking history · {historyId}</h3>
+              {history.length === 0 ? <p className="mr-adm-table-sub">No booking changes have been recorded.</p> : (
+                <ol className="mra-history-list">
+                  {history.slice().reverse().map((entry) => <li key={entry.id}><strong>{entry.action}</strong> · {entry.createdAt}<div>{entry.details}</div><div>Reason: {entry.reason}</div>{entry.adjustmentAmount ? <div>Adjustment: ₹{entry.adjustmentAmount}</div> : null}</li>)}
+                </ol>
+              )}
+            </div>
+          );
+        })()}
+      </section>
+    </div>
+  );
+}

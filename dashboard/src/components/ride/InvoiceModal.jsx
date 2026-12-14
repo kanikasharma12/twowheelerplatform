@@ -87,9 +87,25 @@ export default function InvoiceModal() {
             <strong>{ride.status}</strong>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span>Rental Payment Status</span>
+            <strong>{ride.paymentStatus || "Paid"}</strong>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span>Rental + GST (excl. deposit)</span>
             <span>Rs. {bill.originalRentalPaid}</span>
           </div>
+          {ride.bookingTotal != null && (
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>Adjusted booking total</span>
+              <strong>Rs. {ride.bookingTotal}</strong>
+            </div>
+          )}
+          {ride.manualAdjustmentTotal ? (
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>Manual adjustments (negative values waive charges)</span>
+              <span>Rs. {ride.manualAdjustmentTotal}</span>
+            </div>
+          ) : null}
           {bill.extensionCharges > 0 && (
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>Extension Charges (incl. GST)</span>
@@ -129,6 +145,12 @@ export default function InvoiceModal() {
               <strong>Rs. {ride.refundAmount}</strong>
             </div>
           )}
+          {(ride.paymentRefunds || []).map((refund) => (
+            <div key={refund.id} style={{ display: "flex", justifyContent: "space-between", color: "#15803d", gap: "0.75rem" }}>
+              <span>{refund.type || "Payment"} refund{refund.reason ? ` — ${refund.reason}` : ""}</span>
+              <strong>Rs. {refund.amount}</strong>
+            </div>
+          ))}
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "1rem", marginTop: "0.35rem", paddingTop: "0.45rem", borderTop: "1px dashed #cbd5e1" }}>
             <strong>Total Paid Upfront (incl. Deposit)</strong>
             <strong>Rs. {ride.totalPaid}</strong>

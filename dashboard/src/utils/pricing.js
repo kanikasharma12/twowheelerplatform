@@ -108,6 +108,7 @@ export function calculateBookingPricing(input, hoursArg, helmetsArg, couponArg, 
     .trim()
     .toUpperCase();
   const couponsList = isObj ? input.coupons : couponsListArg;
+  const bookingDate = isObj ? input.pickupDate || "" : "";
 
   const baseRental = calculateBaseRental(vehicle, durationHours);
   const helmetFare = helmetCount * 25;
@@ -119,7 +120,11 @@ export function calculateBookingPricing(input, hoursArg, helmetsArg, couponArg, 
       const matched = couponsList.find(
         (c) => String(c.code || "").trim().toUpperCase() === couponCode && c.active !== false
       );
-      if (matched) {
+      const withinValidity =
+        matched &&
+        (!matched.validFrom || !bookingDate || bookingDate >= matched.validFrom) &&
+        (!matched.validUntil || !bookingDate || bookingDate <= matched.validUntil);
+      if (matched && withinValidity && subtotalBeforeCoupon >= Number(matched.minBookingValue || 0)) {
         if (matched.discountType === "flat") {
           discount = Math.min(subtotalBeforeCoupon, Number(matched.value || 0));
         } else {
