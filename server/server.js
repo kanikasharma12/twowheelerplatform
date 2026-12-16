@@ -16,36 +16,43 @@ const app = express();
 const configuredOrigins = [
   process.env.CLIENT_URL,
   process.env.DASHBOARD_URL,
+  ...(process.env.CORS_ORIGIN || "").split(","),
   ...(process.env.CORS_ORIGINS || "").split(","),
 ]
   .map((origin) => (origin || "").trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
-const localDevOrigins = [
+const defaultAllowedOrigins = [
+  "https://dashboard-vb-0c1b.vercel.app",
+  "https://dashboard-tawny-three-60.vercel.app",
+  "https://twowheelerplatformwp.vercel.app",
   "http://localhost:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
 ];
 
-const allowedOrigins = new Set([...localDevOrigins, ...configuredOrigins]);
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...configuredOrigins]);
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) {
+      return callback(null, true);
+    }
+    const normalized = origin.replace(/\/+$/, "");
+    if (allowedOrigins.has(normalized)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} not allowed by CORS`));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true,
+  optionsSuccessStatus: 204,
+};
 
 // Middleware
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || configuredOrigins.length === 0) {
-        return callback(null, true);
-      }
-      const normalized = origin.replace(/\/+$/, "");
-      if (allowedOrigins.has(normalized)) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
-    },
-    credentials: true,
-  })
-);
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "10mb" }));
 
 // Routes
