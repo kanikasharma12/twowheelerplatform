@@ -10,6 +10,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 const { seedVehiclesIfEmpty } = require("./seedVehicles");
+const { ensureAdminExists } = require("./seedAdmin");
 
 const app = express();
 
@@ -89,6 +90,7 @@ async function startServer() {
   await mongoose.connect(mongoUri);
   console.log("MongoDB connected successfully");
   await seedVehiclesIfEmpty();
+  await ensureAdminExists();
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
