@@ -258,7 +258,7 @@ export function AuthProvider({ children }) {
         body: JSON.stringify({ email: normalizedEmail, password }),
       });
     } catch {
-      throw new Error("Cannot reach MotoRide server. Ensure the backend is running on port 5000.");
+      throw new Error(`Cannot reach MotoRide server at ${API_ROOT}. Please check your connection or backend status.`);
     }
 
     const data = await response.json().catch(() => null);
