@@ -5,6 +5,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { MOCK_VEHICLES } from "../data/mockVehicles";
+import { API_ROOT } from "../utils/apiBase";
+import { isMongoObjectId } from "../utils/vehicleIds";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
 import {
   calculateBookingPricing,
@@ -14,6 +16,7 @@ import {
 } from "../utils/pricing";
 
 const BookingContext = createContext(null);
+const VEHICLE_STATUSES = new Set(["available", "booked", "in_transit", "maintenance", "retired"]);
 
 export const HUB_LOCATIONS = [
   {
@@ -61,6 +64,45 @@ export const HUB_LOCATIONS = [
     mapY: 72,
   },
 ];
+
+function normalizeBackendVehicle(vehicle) {
+  const hubName = vehicle.hub || vehicle.hubName || "";
+  const matchingHub = HUB_LOCATIONS.find(
+    (hub) => hub.name.toLowerCase() === hubName.toLowerCase()
+  );
+  const pricing = vehicle.pricing || {};
+  const status = vehicle.status;
+  const id = String(vehicle._id || "");
+  const tieredRates = { ...(vehicle.tieredRates || {}) };
+  const slot3hRate = Number(pricing.slot3h);
+  if (Number.isFinite(slot3hRate) && slot3hRate > 0) {
+    tieredRates[3] = slot3hRate;
+  }
+
+  return {
+    ...vehicle,
+    _id: id,
+    id,
+    hubId: matchingHub?.id || vehicle.hubId || "",
+    hubName,
+    hourlyRate: Number(pricing.hourly ?? vehicle.hourlyRate ?? 0),
+    dailyRate: Number(pricing.daily ?? vehicle.dailyRate ?? 0),
+    securityDeposit: Number(
+      pricing.securityDeposit ?? vehicle.securityDeposit ?? 0
+    ),
+    lateFeePerHour: Number(
+      pricing.lateFeePerHour ?? vehicle.lateFeePerHour ?? 0
+    ),
+    tieredRates,
+    image:
+      (Array.isArray(vehicle.images) && vehicle.images[0]) ||
+      vehicle.image ||
+      "",
+    available: status === "available",
+    maintenance: status === "maintenance",
+    retired: status === "retired",
+  };
+}
 
 function toIsoSlot(dateStr, timeStr, addHours = 0) {
   const safeDate = dateStr || getTodayLocalDateStr();
@@ -285,9 +327,9 @@ const INITIAL_AUDIT_LOGS = [
 ];
 
 export function BookingProvider({ children }) {
-  const [vehicles, setVehicles] = useState(() =>
-    MOCK_VEHICLES.map((v) => ({ ...v, retired: Boolean(v.retired) }))
-  );
+  const [vehicles, setVehicles] = useState([]);
+  const [vehicleCatalogStatus, setVehicleCatalogStatus] = useState("loading");
+  const [vehicleCatalogError, setVehicleCatalogError] = useState("");
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [selectedHubId, setSelectedHubId] = useState(HUB_LOCATIONS[0].id);
   const [areaQuery, setAreaQuery] = useState("");
@@ -318,6 +360,68 @@ export function BookingProvider({ children }) {
 
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(600);
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
+
+  const loadVehicles = useCallback(async (signal) => {
+    try {
+      const response = await fetch(`${API_ROOT}/vehicles`, { signal });
+      if (!response.ok) {
+        throw new Error(`Vehicle request failed (HTTP ${response.status})`);
+      }
+
+      const data = await response.json();
+      if (!Array.isArray(data?.vehicles)) {
+        throw new Error("Vehicle response did not contain a vehicles list");
+      }
+      const hasInvalidVehicle = data.vehicles.some((vehicle) => {
+        const hourly = Number(vehicle?.pricing?.hourly);
+        const daily = Number(vehicle?.pricing?.daily);
+        const deposit = Number(vehicle?.pricing?.securityDeposit);
+        return (
+          !isMongoObjectId(vehicle?._id) ||
+          !String(vehicle?.name || "").trim() ||
+          !String(vehicle?.hub || "").trim() ||
+          !VEHICLE_STATUSES.has(vehicle?.status) ||
+          !Number.isFinite(hourly) ||
+          hourly <= 0 ||
+          !Number.isFinite(daily) ||
+          daily <= 0 ||
+          !Number.isFinite(deposit) ||
+          deposit < 0
+        );
+      });
+      if (hasInvalidVehicle) {
+        throw new Error("Vehicle response contains an invalid ID, status, or pricing record");
+      }
+
+      const backendVehicles = data.vehicles.map(normalizeBackendVehicle);
+      setVehicles(backendVehicles);
+      if (backendVehicles.length === 0) {
+        setVehicleCatalogStatus("empty");
+        setVehicleCatalogError(
+          "No backend vehicles are seeded. Run `npm --prefix server run seed:vehicles`, then reload."
+        );
+      } else {
+        setVehicleCatalogStatus("ready");
+        setVehicleCatalogError("");
+      }
+    } catch (error) {
+      if (signal?.aborted) return;
+      const detail = error instanceof Error ? error.message : "Unknown vehicle catalog error";
+      setVehicles([]);
+      setVehicleCatalogStatus("fallback");
+      setVehicleCatalogError(
+        `Could not load a valid vehicle catalog from the backend (${detail}). Sample vehicles are hidden and booking is disabled.`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadVehicles(controller.signal);
+    return () => controller.abort();
+  }, [loadVehicles]);
+
+  const refreshVehicles = useCallback(() => loadVehicles(), [loadVehicles]);
 
   useEffect(() => {
     if (!isHoldingSlot) return undefined;
@@ -713,8 +817,12 @@ export function BookingProvider({ children }) {
 
   const createBooking = useCallback(
     (vehicle, overrides = {}) => {
-      const targetVehicle =
-        vehicles.find((v) => v.id === vehicle?.id) || vehicle || vehicles[0] || MOCK_VEHICLES[0];
+      const targetVehicle = vehicles.find(
+        (item) => item._id === String(vehicle?._id || vehicle?.id || "")
+      );
+      if (!targetVehicle || !isMongoObjectId(targetVehicle._id)) {
+        return { error: "Select a vehicle from the backend catalog before booking." };
+      }
       const slotDate = overrides.pickupDate || pickupDate;
       const slotTime = overrides.pickupTime || pickupTime;
       const hrs = Math.max(1, Number(overrides.durationHours ?? durationHours) || 1);
@@ -1336,11 +1444,14 @@ export function BookingProvider({ children }) {
         detectUserLocation,
         clearUserLocation,
         vehicles,
+        vehicleCatalogStatus,
+        vehicleCatalogError,
         selectedVehicle,
         setSelectedVehicle,
         toggleVehicleAvailability,
         toggleVehicleMaintenance,
         setVehicleStatus,
+        refreshVehicles,
         addVehicle,
         updateVehicle,
         updateVehicleHourlyRate,

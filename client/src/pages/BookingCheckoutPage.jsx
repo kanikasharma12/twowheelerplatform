@@ -1,21 +1,39 @@
 /**
- * Booking Checkout page matching the clean 2-column reference layout:
- * - Left: Bike Summary card (photo, name, price, slot/duration, total breakdown, hold timer, coupon)
- * - Right: Your Details (Full Name, Email, Phone), KYC banner, Payment Method radios (UPI, Card, Wallet, Net Banking), Confirm Booking CTA
+ * Booking Checkout page with backend booking creation, Razorpay order,
+ * checkout popup, and payment signature verification.
  */
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
-import { MOCK_VEHICLES } from "../data/mockVehicles";
+import { API_ROOT } from "../utils/apiBase";
 import { calculateBookingSummary } from "../utils/pricing";
-import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
+import { clampNotPastDate, clampNotPastTimeForDate, getNowLocalTimeStr, getTodayLocalDateStr } from "../utils/dateUtils";
 import { handleVehicleImageError } from "../utils/imageFallback";
+import { isMongoObjectId } from "../utils/vehicleIds";
 import KycStatusBanner from "../components/booking/KycStatusBanner";
 import SlotDurationPicker from "../components/booking/SlotDurationPicker";
 import CouponBox from "../components/booking/CouponBox";
 import PriceBreakdownCard from "../components/booking/PriceBreakdownCard";
 import SlotHoldTimer from "../components/booking/SlotHoldTimer";
+
+const readApiResponse = async (response, fallbackMessage) => {
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    if (!response.ok) {
+      throw new Error(`${fallbackMessage} (HTTP ${response.status})`);
+    }
+    throw new Error("The server returned an invalid response.");
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || `${fallbackMessage} (HTTP ${response.status})`);
+  }
+
+  return data;
+};
 
 export default function BookingCheckoutPage() {
   const navigate = useNavigate();
@@ -40,24 +58,24 @@ export default function BookingCheckoutPage() {
   const pickupDate = clampNotPastDate(booking.pickupDate, todayDate) || todayDate;
   const pickupTime = booking.pickupTime || "10:00";
 
-  const fleetList =
-    Array.isArray(booking.vehicles) && booking.vehicles.length > 0
-      ? booking.vehicles
-      : MOCK_VEHICLES;
-
-  const rawVehicle =
-    location.state?.vehicle ||
-    booking.selectedVehicle ||
+  const fleetList = (Array.isArray(booking.vehicles) ? booking.vehicles : []).filter(
+    (item) => isMongoObjectId(item?._id)
+  );
+  const selectedVehicleCandidate = location.state?.vehicle || booking.selectedVehicle;
+  const selectedVehicleKey =
+    selectedVehicleCandidate?._id || selectedVehicleCandidate?.id;
+  const vehicle =
+    fleetList.find((item) => String(item._id) === String(selectedVehicleKey)) ||
     fleetList[0] || {
-      id: "veh-101",
-      name: "Honda Activa 6G",
-      category: "Scooter",
-      hourlyRate: 49,
-      dailyRate: 299,
-      securityDeposit: 1000,
+      _id: "",
+      id: "",
+      name: "No backend vehicle available",
+      category: "Two-Wheeler",
+      hourlyRate: 0,
+      dailyRate: 0,
+      securityDeposit: 0,
+      available: false,
     };
-
-  const vehicle = fleetList.find((v) => v.id === rawVehicle.id) || rawVehicle;
   const selectedHub =
     hubs.find((h) => h.id === vehicle.hubId) ||
     booking.selectedHub ||
@@ -70,6 +88,7 @@ export default function BookingCheckoutPage() {
   const [riderPhone, setRiderPhone] = useState(user.phone || "");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const availability =
     typeof booking.checkVehicleAvailability === "function"
@@ -89,9 +108,44 @@ export default function BookingCheckoutPage() {
           couponCode,
         });
 
-  const handleConfirmBooking = (e) => {
+  const getAuthToken = () => {
+    if (auth?.token) return auth.token;
+    const directToken = localStorage.getItem("token");
+    if (directToken) return directToken;
+
+    const storedAuthValue = localStorage.getItem("motoride_auth_v1");
+    if (!storedAuthValue) return "";
+    try {
+      const storedAuth = JSON.parse(storedAuthValue);
+      return (
+        storedAuth?.token ||
+        storedAuth?.auth?.token ||
+        storedAuth?.session?.token ||
+        storedAuth?.customerSession?.token ||
+        ""
+      );
+    } catch {
+      return "";
+    }
+  };
+
+  const handleConfirmBooking = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg("");
+
+    if (booking.vehicleCatalogStatus === "loading") {
+      setErrorMsg("Loading vehicles from the backend. Please try again in a moment.");
+      return;
+    }
+
+    if (!isMongoObjectId(vehicle._id)) {
+      setErrorMsg(
+        booking.vehicleCatalogError ||
+          "No valid MongoDB vehicle is available. Booking is disabled until the backend catalog loads."
+      );
+      return;
+    }
 
     if (!availability.available) {
       setErrorMsg(`Booking blocked: ${availability.reason}`);
@@ -103,35 +157,144 @@ export default function BookingCheckoutPage() {
       return;
     }
 
-    if (!isKycVerified) {
-      setErrorMsg("Your KYC is not verified yet. Please complete one-time KYC in Account & KYC before confirming booking.");
+    const token = getAuthToken();
+
+    if (!window.Razorpay) {
+      setErrorMsg("Razorpay checkout failed to load. Check internet connection and index.html script.");
       return;
     }
 
-    if (riderName.trim() && (riderName !== user.name || riderEmail !== user.email)) {
-      auth.updateProfile?.({
-        name: riderName.trim(),
-        email: riderEmail.trim(),
+    const vehicleId = vehicle._id;
+    const headers = {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    const startDateTime = new Date(`${pickupDate}T${pickupTime || "10:00"}:00`);
+    const endDateTime = new Date(startDateTime.getTime() + durationHours * 60 * 60 * 1000);
+
+    const securityDepositAmount = Number(
+      summary?.securityDeposit ?? vehicle.securityDeposit ?? 0
+    );
+    const rentalAmount = Number(summary?.totalPayable) - securityDepositAmount;
+    if (
+      !Number.isFinite(rentalAmount) ||
+      rentalAmount < 0 ||
+      !Number.isFinite(securityDepositAmount) ||
+      securityDepositAmount < 0
+    ) {
+      setErrorMsg("The selected vehicle has invalid pricing. Please reload the catalog and try again.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      if (riderName.trim() && (riderName !== user.name || riderEmail !== user.email)) {
+        auth.updateProfile?.({
+          name: riderName.trim(),
+          email: riderEmail.trim(),
+        });
+      }
+
+      const bookingRes = await fetch(`${API_ROOT}/bookings`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          vehicleId,
+          hub: selectedHub?.name || selectedHub?.id || "Sector 17 Hub",
+          pickupAt: startDateTime.toISOString(),
+          dropAt: endDateTime.toISOString(),
+          rentalAmount,
+          securityDepositAmount,
+        }),
       });
+
+      const bookingData = await readApiResponse(bookingRes, "Could not create booking on server");
+      if (!bookingData.paymentId || !bookingData.booking?._id) {
+        throw new Error("The booking response did not include a booking ID and paymentId.");
+      }
+
+      const orderRes = await fetch(`${API_ROOT}/payments/create-order`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ paymentId: bookingData.paymentId }),
+      });
+
+      const orderData = await readApiResponse(orderRes, "Could not create Razorpay order");
+      if (!orderData.order) {
+        throw new Error("The payment response did not include a Razorpay order.");
+      }
+      if (!orderData.order.id || !Number.isFinite(Number(orderData.order.amount))) {
+        throw new Error("The Razorpay order is missing its ID or amount.");
+      }
+      if (!(orderData.keyId || import.meta.env.VITE_RAZORPAY_KEY)) {
+        throw new Error("Razorpay key is not configured on the server or client.");
+      }
+
+      const options = {
+        key: orderData.keyId || import.meta.env.VITE_RAZORPAY_KEY,
+        amount: orderData.order.amount,
+        currency: orderData.order.currency || "INR",
+        name: "MotoRide",
+        description: `${vehicle.name} (${durationHours}h) + Security Deposit`,
+        order_id: orderData.order.id,
+        prefill: {
+          name: riderName || user.name || "",
+          email: riderEmail || user.email || "",
+          contact: riderPhone || user.phone || "",
+        },
+        handler: async (rzpResponse) => {
+          try {
+            const verifyRes = await fetch(`${API_ROOT}/payments/verify`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                paymentId: orderData.paymentId,
+                razorpay_order_id: rzpResponse.razorpay_order_id,
+                razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                razorpay_signature: rzpResponse.razorpay_signature,
+              }),
+            });
+
+            const verifyData = await readApiResponse(
+              verifyRes,
+              "Payment signature verification failed"
+            );
+            if (!verifyData.success) {
+              throw new Error(verifyData.message || "Payment signature verification failed");
+            }
+
+            setIsSubmitting(false);
+            navigate("/my-rides", {
+              state: {
+                newBookingId: bookingData.booking?._id,
+                paymentVerified: true,
+              },
+            });
+          } catch (verifyErr) {
+            setIsSubmitting(false);
+            setErrorMsg(
+              verifyErr instanceof Error ? verifyErr.message : "Payment verification failed"
+            );
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsSubmitting(false);
+            setErrorMsg("Payment popup closed before completion. You can try again.");
+          },
+        },
+        theme: { color: "#16A34A" },
+      };
+
+      new window.Razorpay(options).open();
+    } catch (err) {
+      setIsSubmitting(false);
+      setErrorMsg(
+        err instanceof Error ? err.message : "Something went wrong during checkout"
+      );
     }
-
-    const created =
-      typeof booking.createBooking === "function"
-        ? booking.createBooking(vehicle, {
-            hubId: selectedHub?.id,
-            pickupDate,
-            pickupTime,
-            durationHours,
-            helmetCount,
-          })
-        : { id: `BKG-${Math.floor(1000 + Math.random() * 9000)}` };
-
-    if (created?.error) {
-      setErrorMsg(`Booking blocked: ${created.error}`);
-      return;
-    }
-
-    navigate("/my-rides", { state: { newBookingId: created?.id } });
   };
 
   return (
@@ -170,8 +333,9 @@ export default function BookingCheckoutPage() {
           }}
         >
           <span>
-            One-time KYC required before ride confirmation (current status:{" "}
-            <strong>{(user.kycStatus || "pending").toUpperCase()}</strong>).
+            KYC is not verified (current status:{" "}
+            <strong>{(user.kycStatus || "pending").toUpperCase()}</strong>). Checkout can continue;
+            complete KYC before pickup.
           </span>
           <Link
             to="/account"
@@ -252,27 +416,56 @@ export default function BookingCheckoutPage() {
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem", color: "#334155" }}>
+              <label
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.25rem",
+                  fontSize: "0.8rem",
+                  color: "#334155",
+                }}
+              >
                 Pickup Date
                 <input
                   type="date"
                   min={todayDate}
                   value={pickupDate}
-                  onChange={(e) =>
-                    booking.setPickupDate?.(
-                      e.target.value ? clampNotPastDate(e.target.value, todayDate) : todayDate
-                    )
-                  }
-                  style={{ padding: "0.45rem 0.6rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
+                  onChange={(e) => {
+                    const nextDate = e.target.value ? clampNotPastDate(e.target.value, todayDate) : todayDate;
+                    booking.setPickupDate?.(nextDate);
+                    booking.setPickupTime?.(clampNotPastTimeForDate(nextDate, pickupTime));
+                  }}
+                  style={{
+                    padding: "0.45rem 0.6rem",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "0.84rem",
+                  }}
                 />
               </label>
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem", color: "#334155" }}>
+              <label
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.25rem",
+                  fontSize: "0.8rem",
+                  color: "#334155",
+                }}
+              >
                 Pickup Time
                 <input
                   type="time"
+                  min={pickupDate === todayDate ? getNowLocalTimeStr() : undefined}
                   value={pickupTime}
-                  onChange={(e) => booking.setPickupTime?.(e.target.value)}
-                  style={{ padding: "0.45rem 0.6rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
+                  onChange={(e) =>
+                    booking.setPickupTime?.(clampNotPastTimeForDate(pickupDate, e.target.value))
+                  }
+                  style={{
+                    padding: "0.45rem 0.6rem",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "0.84rem",
+                  }}
                 />
               </label>
             </div>
@@ -310,36 +503,78 @@ export default function BookingCheckoutPage() {
           >
             <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#0f172a" }}>Your Details</h2>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem", fontWeight: "600", color: "#334155" }}>
+            <label
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.25rem",
+                fontSize: "0.8rem",
+                fontWeight: "600",
+                color: "#334155",
+              }}
+            >
               Full Name
               <input
                 type="text"
                 value={riderName}
                 onChange={(e) => setRiderName(e.target.value)}
                 placeholder="John Doe"
-                style={{ padding: "0.52rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
+                style={{
+                  padding: "0.52rem 0.7rem",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "0.86rem",
+                }}
               />
             </label>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem", fontWeight: "600", color: "#334155" }}>
+            <label
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.25rem",
+                fontSize: "0.8rem",
+                fontWeight: "600",
+                color: "#334155",
+              }}
+            >
               Email Address
               <input
                 type="email"
                 value={riderEmail}
                 onChange={(e) => setRiderEmail(e.target.value)}
                 placeholder="rider@example.com"
-                style={{ padding: "0.52rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
+                style={{
+                  padding: "0.52rem 0.7rem",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "0.86rem",
+                }}
               />
             </label>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem", fontWeight: "600", color: "#334155" }}>
+            <label
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.25rem",
+                fontSize: "0.8rem",
+                fontWeight: "600",
+                color: "#334155",
+              }}
+            >
               Phone Number
               <input
                 type="text"
                 value={riderPhone}
                 onChange={(e) => setRiderPhone(e.target.value)}
                 placeholder="+91 98765 43210"
-                style={{ padding: "0.52rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
+                style={{
+                  padding: "0.52rem 0.7rem",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "0.86rem",
+                }}
               />
             </label>
 
@@ -399,6 +634,12 @@ export default function BookingCheckoutPage() {
             </div>
           )}
 
+          {booking.vehicleCatalogError && (
+            <p role="alert" style={{ margin: 0, fontSize: "0.84rem", color: "#b91c1c", fontWeight: "600" }}>
+              {booking.vehicleCatalogError}
+            </p>
+          )}
+
           {errorMsg && (
             <p style={{ margin: 0, fontSize: "0.84rem", color: "#b91c1c", fontWeight: "600" }}>
               {errorMsg}
@@ -407,19 +648,48 @@ export default function BookingCheckoutPage() {
 
           <button
             type="submit"
-            disabled={!availability.available}
+            disabled={
+              !availability.available ||
+              !isMongoObjectId(vehicle._id) ||
+              isSubmitting ||
+              booking.vehicleCatalogStatus === "loading"
+            }
             style={{
               padding: "0.82rem 1.1rem",
               borderRadius: "10px",
               border: "none",
-              backgroundColor: availability.available ? "#16A34A" : "#cbd5e1",
-              color: availability.available ? "#ffffff" : "#475569",
+              backgroundColor:
+                availability.available &&
+                isMongoObjectId(vehicle._id) &&
+                !isSubmitting &&
+                booking.vehicleCatalogStatus !== "loading"
+                  ? "#16A34A"
+                  : "#cbd5e1",
+              color:
+                availability.available &&
+                isMongoObjectId(vehicle._id) &&
+                !isSubmitting &&
+                booking.vehicleCatalogStatus !== "loading"
+                  ? "#ffffff"
+                  : "#475569",
               fontWeight: "700",
               fontSize: "0.95rem",
-              cursor: availability.available ? "pointer" : "not-allowed",
+              cursor:
+                availability.available &&
+                isMongoObjectId(vehicle._id) &&
+                !isSubmitting &&
+                booking.vehicleCatalogStatus !== "loading"
+                  ? "pointer"
+                  : "not-allowed",
             }}
           >
-            {availability.available
+            {isSubmitting
+              ? "Processing..."
+              : booking.vehicleCatalogStatus === "loading"
+              ? "Loading Vehicles..."
+              : !isMongoObjectId(vehicle._id)
+              ? "No Backend Vehicle"
+              : availability.available
               ? `Confirm Booking (₹${summary?.totalPayable ?? 0})`
               : "Slot Unavailable"}
           </button>

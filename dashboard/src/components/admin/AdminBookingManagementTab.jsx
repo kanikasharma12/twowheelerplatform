@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
+import { getTodayLocalDateStr } from "../../utils/dateUtils";
 
 const EMPTY_DRAFT = {
   hubId: "",
@@ -21,7 +22,15 @@ function getFilterStatus(ride, filter) {
 
 export default function AdminBookingManagementTab() {
   const { staffUser } = useAuth();
-  const { rides, vehicles, hubs, adminModifyBooking, adminCancelBooking } = useBooking();
+  const {
+    rides,
+    vehicles,
+    hubs,
+    adminModifyBooking,
+    adminCancelBooking,
+    reviewBookingExtension,
+    updateDepositRefundStatus,
+  } = useBooking();
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState("");
@@ -57,29 +66,54 @@ export default function AdminBookingManagementTab() {
     setError("");
   };
 
-  const saveOverride = (event) => {
+  const saveOverride = async (event) => {
     event.preventDefault();
-    const result = adminModifyBooking(editingId, draft, staffUser?.role || "admin");
+    const result = await adminModifyBooking(editingId, draft, staffUser?.role || "admin");
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    setMessage(`Booking ${editingId} updated. The reason is recorded in its history and the dashboard audit trail.`);
+    setMessage(`Booking ${editingId} updated in MongoDB.`);
     setError("");
     setEditingId("");
   };
 
-  const cancelBooking = (event) => {
+  const cancelBooking = async (event) => {
     event.preventDefault();
-    const result = adminCancelBooking(cancelId, cancelReason, staffUser?.role || "admin");
+    const result = await adminCancelBooking(cancelId, cancelReason, staffUser?.role || "admin");
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    setMessage(`Booking ${cancelId} cancelled and added to the audit trail.`);
+    setMessage(`Booking ${cancelId} cancelled in MongoDB.`);
     setError("");
     setCancelId("");
     setCancelReason("");
+  };
+
+  const handleExtensionDecision = async (rideId, action) => {
+    setError("");
+    const result = await reviewBookingExtension(rideId, action, staffUser?.role || "admin");
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage(`Extension request ${action} for booking ${rideId}.`);
+  };
+
+  const handleDepositRefundChange = async (ride, nextStatus) => {
+    setError("");
+    const result = await updateDepositRefundStatus(
+      ride.id,
+      nextStatus,
+      ride.securityDeposit,
+      staffUser?.role || "admin"
+    );
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage(`Deposit refund for ${ride.id} updated to ${nextStatus}.`);
   };
 
   return (
@@ -119,12 +153,42 @@ export default function AdminBookingManagementTab() {
                   <td>{ride.vehicle?.name || "Vehicle"}<div className="mr-adm-booking-id">{ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div></td>
                   <td><span className={`mr-adm-pill ${ride.status === "Completed" ? "is-green" : ride.status === "Cancelled" ? "is-slate" : ride.status === "Overdue" ? "is-red" : "is-amber"}`}>{ride.status}</span></td>
                   <td>Booking total: ₹{Number(ride.bookingTotal ?? ride.totalPaid ?? 0).toLocaleString("en-IN")}<div className="mr-adm-booking-id">Paid: ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</div>
+                    <div className="mr-adm-booking-id">
+                      Deposit ({ride.depositRefund?.status || "held"}): ₹{Number(ride.securityDeposit || 0).toLocaleString("en-IN")}
+                    </div>
+                    {ride.extensionRequest && ride.extensionRequest.status !== "none" && (
+                      <div className="mr-adm-booking-id" style={{ color: ride.extensionRequest.status === "pending" ? "#b45309" : "#15803d", fontWeight: 600 }}>
+                        Ext {ride.extensionRequest.status}: +{ride.extensionRequest.extraHours}h (₹{ride.extensionRequest.extraCost})
+                      </div>
+                    )}
                     {ride.manualAdjustmentTotal ? <div className="mr-adm-booking-id">Net adjustment: ₹{ride.manualAdjustmentTotal}</div> : null}
                   </td>
                   <td>
                     <div className="mra-actions">
                       <button type="button" className="mr-adm-view-btn" onClick={() => startEditing(ride)}>Modify / Override</button>
                       <button type="button" className="mr-adm-view-btn" onClick={() => setHistoryId(historyId === ride.id ? "" : ride.id)}>History</button>
+                      {ride.extensionRequest?.status === "pending" && (
+                        <>
+                          <button type="button" className="mr-adm-btn-primary" onClick={() => handleExtensionDecision(ride.id, "approved")}>
+                            Approve Ext
+                          </button>
+                          <button type="button" className="mra-btn-danger" onClick={() => handleExtensionDecision(ride.id, "rejected")}>
+                            Reject Ext
+                          </button>
+                        </>
+                      )}
+                      {ride.status === "Completed" && (
+                        <select
+                          aria-label={`Deposit refund status for ${ride.id}`}
+                          className="mr-adm-filter-select"
+                          value={ride.depositRefund?.status || "held"}
+                          onChange={(e) => handleDepositRefundChange(ride, e.target.value)}
+                        >
+                          <option value="held">Deposit: Held</option>
+                          <option value="processing">Deposit: Processing</option>
+                          <option value="refunded">Deposit: Refunded</option>
+                        </select>
+                      )}
                       {ride.status !== "Cancelled" && ride.status !== "Completed" && (
                         <button type="button" className="mra-btn-danger" onClick={() => { setCancelId(ride.id); setEditingId(""); setError(""); }}>Cancel</button>
                       )}
@@ -143,7 +207,7 @@ export default function AdminBookingManagementTab() {
             <div className="mra-form-grid">
               <label className="mra-field"><span>Pickup hub</span><select required value={draft.hubId} onChange={(e) => setDraft((d) => ({ ...d, hubId: e.target.value }))}>{hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}</select></label>
               <label className="mra-field"><span>Assigned vehicle</span><select required value={draft.vehicleId} onChange={(e) => setDraft((d) => ({ ...d, vehicleId: e.target.value }))}>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.name}{vehicle.retired ? " (retired)" : ""}</option>)}</select></label>
-              <label className="mra-field"><span>Pickup date</span><input type="date" required value={draft.pickupDate} onChange={(e) => setDraft((d) => ({ ...d, pickupDate: e.target.value }))} /></label>
+              <label className="mra-field"><span>Pickup date</span><input type="date" min={getTodayLocalDateStr()} required value={draft.pickupDate} onChange={(e) => setDraft((d) => ({ ...d, pickupDate: e.target.value }))} /></label>
               <label className="mra-field"><span>Pickup time</span><input type="time" required value={draft.pickupTime} onChange={(e) => setDraft((d) => ({ ...d, pickupTime: e.target.value }))} /></label>
               <label className="mra-field"><span>Duration (hours)</span><input type="number" min="1" max="720" required value={draft.durationHours} onChange={(e) => setDraft((d) => ({ ...d, durationHours: Number(e.target.value) }))} /></label>
               <label className="mra-field"><span>Force status</span><select value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{["Confirmed", "Active", "Overdue", "Completed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>

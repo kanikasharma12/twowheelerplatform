@@ -6,11 +6,40 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { API_ROOT } from "../utils/apiBase";
 import { handleVehicleImageError } from "../utils/imageFallback";
 import scenicRiderImg from "../assets/hero-rider.jpg";
 
+const postAuthRequest = async (endpoint, payload) => {
+  let response;
+  try {
+    response = await fetch(`${API_ROOT}/auth/${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error("Cannot reach the MotoRide server. Check that the backend is running.");
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("The MotoRide server returned an invalid response.");
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.message || `Authentication failed (HTTP ${response.status}).`);
+  }
+  if (!data?.token || !data?.user) {
+    throw new Error("The authentication response did not include a token and user.");
+  }
+  return data;
+};
+
 export default function CustomerLoginPage() {
-  const { users, loginWithOtp, registerUser } = useAuth();
+  const { loginWithOtp, saveBackendSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -19,16 +48,18 @@ export default function CustomerLoginPage() {
   const redirectState = intendedTarget?.state;
 
   const [mode, setMode] = useState("login"); // "login" | "register"
-  const [loginMethod, setLoginMethod] = useState("otp"); // "otp" | "password"
+  const [loginMethod, setLoginMethod] = useState("password"); // "otp" | "password"
 
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [registrationPassword, setRegistrationPassword] = useState("");
   const [emergencyContactName, setEmergencyContactName] = useState("");
   const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
 
@@ -65,8 +96,9 @@ export default function CustomerLoginPage() {
     navigate(redirectPath, { replace: true, state: redirectState });
   };
 
-  const handlePasswordLogin = (e) => {
+  const handlePasswordLogin = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!email.trim() || !email.includes("@")) {
       setError("Please enter a valid email address.");
       return;
@@ -75,16 +107,27 @@ export default function CustomerLoginPage() {
       setError("Please enter your password (at least 4 characters).");
       return;
     }
-    const matchedUser = Array.isArray(users)
-      ? users.find((u) => (u.email || "").toLowerCase() === email.trim().toLowerCase())
-      : null;
     setError("");
-    loginWithOtp(matchedUser?.phone || "");
-    navigate(redirectPath, { replace: true, state: redirectState });
+    setIsSubmitting(true);
+    try {
+      const data = await postAuthRequest("login", {
+        email: email.trim(),
+        password,
+      });
+      saveBackendSession(data);
+      navigate(redirectPath, { replace: true, state: redirectState });
+    } catch (loginError) {
+      setError(
+        loginError instanceof Error ? loginError.message : "Could not log in. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const digits = cleanDigits(phone);
     if (!name.trim()) {
       setError("Please enter your full name.");
@@ -94,18 +137,39 @@ export default function CustomerLoginPage() {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
+    if (!email.trim() || !email.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (registrationPassword.trim().length < 4) {
+      setError("Please enter a password with at least 4 characters.");
+      return;
+    }
     setError("");
-    registerUser({
-      name: name.trim(),
-      email: email.trim(),
-      phone: `+91 ${digits}`,
-      emergencyContactName: emergencyContactName.trim(),
-      emergencyContactPhone: emergencyContactPhone.trim(),
-    });
-    navigate(intendedTarget ? redirectPath : "/account", {
-      replace: true,
-      state: intendedTarget ? redirectState : { nextPath: redirectPath },
-    });
+    setIsSubmitting(true);
+    try {
+      const data = await postAuthRequest("register", {
+        name: name.trim(),
+        email: email.trim(),
+        phone: `+91 ${digits}`,
+        password: registrationPassword,
+        emergencyContactName: emergencyContactName.trim(),
+        emergencyContactPhone: emergencyContactPhone.trim(),
+      });
+      saveBackendSession(data);
+      navigate(intendedTarget ? redirectPath : "/account", {
+        replace: true,
+        state: intendedTarget ? redirectState : { nextPath: redirectPath },
+      });
+    } catch (registerError) {
+      setError(
+        registerError instanceof Error
+          ? registerError.message
+          : "Could not create your account. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -485,15 +549,17 @@ export default function CustomerLoginPage() {
             <button
               type="button"
               role="tab"
+              disabled={isSubmitting}
               aria-selected={mode === "login"}
               onClick={() => handleModeSwitch("login")}
               className={`mr-auth-tab${mode === "login" ? " is-active" : ""}`}
             >
-              Login with OTP
+              Login
             </button>
             <button
               type="button"
               role="tab"
+              disabled={isSubmitting}
               aria-selected={mode === "register"}
               onClick={() => handleModeSwitch("register")}
               className={`mr-auth-tab${mode === "register" ? " is-active" : ""}`}
@@ -507,6 +573,9 @@ export default function CustomerLoginPage() {
           {mode === "login" ? (
             loginMethod === "otp" ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} noValidate>
+                <p className="mr-auth-sub">
+                  Demo OTP login is local-only. Use email and password for backend checkout.
+                </p>
                 <label htmlFor="mr-login-phone" className="mr-auth-label">
                   Mobile Number
                 </label>
@@ -540,13 +609,14 @@ export default function CustomerLoginPage() {
                   </>
                 )}
 
-                <button type="submit" className="mr-auth-submit">
+                <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
                   {otpSent ? "Login & Continue" : "Send OTP"}
                 </button>
 
                 <div className="mr-auth-method-toggle">
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={() => {
                       setLoginMethod("password");
                       setOtpSent(false);
@@ -584,13 +654,14 @@ export default function CustomerLoginPage() {
                   className="mr-auth-input"
                 />
 
-                <button type="submit" className="mr-auth-submit">
-                  Login &amp; Continue
+                <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Signing In..." : "Login & Continue"}
                 </button>
 
                 <div className="mr-auth-method-toggle">
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={() => {
                       setLoginMethod("otp");
                       setError("");
@@ -653,8 +724,18 @@ export default function CustomerLoginPage() {
                 />
               </div>
 
-              <button type="submit" className="mr-auth-submit">
-                Sign Up &amp; Verify KYC
+              <input
+                type="password"
+                value={registrationPassword}
+                onChange={(e) => setRegistrationPassword(e.target.value)}
+                placeholder="Password (min. 4 characters) *"
+                aria-label="Password"
+                autoComplete="new-password"
+                className="mr-auth-input"
+              />
+
+              <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
+                {isSubmitting ? "Creating Account..." : "Sign Up & Verify KYC"}
               </button>
             </form>
           )}

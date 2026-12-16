@@ -48,7 +48,7 @@ export default function KycStatusBanner() {
             ? "Account blocked by Admin. Contact Support Team to unblock."
             : isRejected
             ? `KYC rejected (${user?.kycNote || "re-submit documents in Account & KYC"}).`
-            : "Complete one-time KYC in Account & KYC before confirming your ride."}
+            : "Complete one-time KYC in Account & KYC before pickup. Checkout can continue for payment testing."}
         </p>
       </div>
 

@@ -1,0 +1,79 @@
+const mongoose = require("mongoose");
+
+const bookingSchema = new mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    vehicle: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Vehicle",
+      required: true,
+    },
+    hub: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    pickupAt: {
+      type: Date,
+      required: true,
+    },
+    dropAt: {
+      type: Date,
+      required: true,
+    },
+    rentalAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    securityDepositAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    totalAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    status: {
+      type: String,
+      enum: ["pending_payment", "confirmed", "active", "completed", "cancelled"],
+      default: "pending_payment",
+    },
+    preRideChecklist: {
+      items: { type: [String], default: [] },
+      photos: { type: [String], default: [] },
+      notes: { type: String, default: "", trim: true },
+      submittedAt: { type: Date },
+    },
+    extensionRequest: {
+      requestedDropAt: { type: Date },
+      extraHours: { type: Number, default: 0 },
+      extraCost: { type: Number, default: 0 },
+      status: {
+        type: String,
+        enum: ["none", "pending", "approved", "rejected"],
+        default: "none",
+      },
+      requestedAt: { type: Date },
+      reviewedAt: { type: Date },
+    },
+    depositRefund: {
+      status: {
+        type: String,
+        enum: ["held", "processing", "refunded"],
+        default: "held",
+      },
+      amount: { type: Number, default: 0 },
+      updatedAt: { type: Date },
+    },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model("Booking", bookingSchema);

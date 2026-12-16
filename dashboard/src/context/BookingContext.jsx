@@ -4,7 +4,8 @@
  * cancellation refund, deposit status, notifications, and invoice state provider.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { MOCK_VEHICLES } from "../data/mockVehicles";
+import { useAuth } from "./AuthContext";
+import { API_ROOT } from "../utils/apiBase";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
 import {
   calculateBookingPricing,
@@ -86,113 +87,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function makeSamplePhotoDataUrl(label, bg = "#0f766e") {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><rect width="320" height="180" fill="${bg}"/><rect x="16" y="16" width="288" height="148" rx="10" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2"/><text x="160" y="84" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle">${label}</text><text x="160" y="110" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="12" text-anchor="middle">Verified Hub Inspection Photo</text></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-const INITIAL_RIDES = [
-  {
-    id: "BKG-9001",
-    vehicle: MOCK_VEHICLES[1] || MOCK_VEHICLES[0],
-    hubId: "HUB-02",
-    hubName: "Elante Mall Mobility Hub",
-    area: "Industrial Area Phase 1",
-    distanceKm: 4.8,
-    pickupDate: "2026-12-02",
-    pickupTime: "10:00",
-    startTimeIso: toIsoSlot("2026-12-02", "10:00", 0),
-    endTimeIso: toIsoSlot("2026-12-02", "10:00", 3),
-    durationHours: 3,
-    extensionHours: 0,
-    extensionCharges: 0,
-    helmetCount: 1,
-    totalPaid: 1747,
-    securityDeposit: 1500,
-    depositStatus: "Held",
-    status: "Confirmed",
-    remainingSeconds: 3 * 3600,
-    overdueMinutes: 0,
-    lateFee: 0,
-    damageDeduction: 0,
-    createdAt: "2026-12-02 09:30 AM",
-    refundAmount: 0,
-    preRidePhotos: [],
-    postRidePhotos: [],
-    returnHubId: "HUB-02",
-    returnHubName: "Elante Mall Mobility Hub",
-    finalBill: null,
-  },
-  {
-    id: "BKG-9002",
-    vehicle: MOCK_VEHICLES[2] || MOCK_VEHICLES[0],
-    hubId: "HUB-04",
-    hubName: "Railway Station Pickup Point",
-    area: "Sector 22",
-    distanceKm: 3.1,
-    pickupDate: "2026-12-02",
-    pickupTime: "09:00",
-    startTimeIso: toIsoSlot("2026-12-02", "09:00", 0),
-    endTimeIso: toIsoSlot("2026-12-02", "09:00", 3),
-    durationHours: 3,
-    extensionHours: 0,
-    extensionCharges: 0,
-    helmetCount: 1,
-    totalPaid: 1765,
-    securityDeposit: 1500,
-    depositStatus: "Held",
-    status: "Active",
-    remainingSeconds: 18 * 60,
-    overdueMinutes: 0,
-    lateFee: 0,
-    damageDeduction: 0,
-    createdAt: "2026-12-02 08:45 AM",
-    refundAmount: 0,
-    preRidePhotos: [
-      {
-        id: "photo-seed-1",
-        name: "pulsar-handover-front.svg",
-        dataUrl: makeSamplePhotoDataUrl("Pre-Ride Front View", "#16a34a"),
-        uploadedAt: "08:55 AM",
-      },
-    ],
-    postRidePhotos: [],
-    returnHubId: "HUB-04",
-    returnHubName: "Railway Station Pickup Point",
-    finalBill: null,
-  },
-  {
-    id: "BKG-9003",
-    vehicle: MOCK_VEHICLES[2] || MOCK_VEHICLES[0],
-    hubId: "HUB-04",
-    hubName: "Railway Station Pickup Point",
-    area: "Sector 22",
-    distanceKm: 3.1,
-    pickupDate: "2026-12-02",
-    pickupTime: "13:00",
-    startTimeIso: toIsoSlot("2026-12-02", "13:00", 0),
-    endTimeIso: toIsoSlot("2026-12-02", "13:00", 2),
-    durationHours: 2,
-    extensionHours: 0,
-    extensionCharges: 0,
-    helmetCount: 1,
-    totalPaid: 1702,
-    securityDeposit: 1500,
-    depositStatus: "Held",
-    status: "Confirmed",
-    remainingSeconds: 2 * 3600,
-    overdueMinutes: 0,
-    lateFee: 0,
-    damageDeduction: 0,
-    createdAt: "2026-12-02 08:50 AM",
-    refundAmount: 0,
-    preRidePhotos: [],
-    postRidePhotos: [],
-    returnHubId: "HUB-04",
-    returnHubName: "Railway Station Pickup Point",
-    finalBill: null,
-  },
-];
+const INITIAL_RIDES = [];
 
 const INITIAL_NOTIFICATIONS = [
   {
@@ -319,10 +214,118 @@ const INITIAL_AUDIT_LOGS = [
   },
 ];
 
-export function BookingProvider({ children }) {
-  const [vehicles, setVehicles] = useState(() =>
-    MOCK_VEHICLES.map((v) => ({ ...v, retired: Boolean(v.retired) }))
+function toDisplayBookingStatus(rawStatus) {
+  const s = String(rawStatus || "").toLowerCase();
+  if (s === "confirmed") return "Confirmed";
+  if (s === "active") return "Active";
+  if (s === "completed") return "Completed";
+  if (s === "cancelled") return "Cancelled";
+  if (s === "pending_payment") return "Pending Payment";
+  return rawStatus || "Confirmed";
+}
+
+function toDisplayPaymentStatus(rawStatus) {
+  const s = String(rawStatus || "").toLowerCase();
+  if (s === "paid") return "Paid";
+  if (s === "refunded") return "Refunded";
+  if (s === "failed") return "Failed";
+  return "Pending";
+}
+
+function normalizeBackendVehicle(vehicle) {
+  if (!vehicle) return null;
+  const hubName = vehicle.hub || vehicle.hubName || "";
+  const matchingHub = HUB_LOCATIONS.find(
+    (h) => h.name.toLowerCase() === hubName.toLowerCase()
   );
+  const pricing = vehicle.pricing || {};
+  const status = vehicle.status || "available";
+  const id = String(vehicle._id || vehicle.id || "");
+  return {
+    ...vehicle,
+    _id: id,
+    id,
+    brand: vehicle.brand || "",
+    registrationNumber: vehicle.registrationNumber || "",
+    hubId: matchingHub?.id || vehicle.hubId || HUB_LOCATIONS[0].id,
+    hubName: hubName || matchingHub?.name || HUB_LOCATIONS[0].name,
+    hourlyRate: Number(pricing.hourly ?? vehicle.hourlyRate ?? 49),
+    dailyRate: Number(pricing.daily ?? vehicle.dailyRate ?? 499),
+    slot3hRate: Number(pricing.slot3h ?? vehicle.slot3hRate ?? 0),
+    securityDeposit: Number(pricing.securityDeposit ?? vehicle.securityDeposit ?? 1000),
+    lateFeePerHour: Number(pricing.lateFeePerHour ?? vehicle.lateFeePerHour ?? 75),
+    gracePeriodMinutes: Number(vehicle.gracePeriodMinutes ?? 15),
+    image: (Array.isArray(vehicle.images) && vehicle.images[0]) || vehicle.image || "",
+    images: Array.isArray(vehicle.images) ? vehicle.images : vehicle.image ? [vehicle.image] : [],
+    available: status === "available",
+    maintenance: status === "maintenance",
+    retired: status === "retired",
+    status,
+  };
+}
+
+function normalizeBackendBooking(booking) {
+  const pickup = booking.pickupAt ? new Date(booking.pickupAt) : null;
+  const drop = booking.dropAt ? new Date(booking.dropAt) : null;
+  const durationHours =
+    pickup && drop && !Number.isNaN(pickup.getTime()) && !Number.isNaN(drop.getTime())
+      ? Math.max(1, Math.round((drop - pickup) / (1000 * 60 * 60)))
+      : 3;
+  const pickupDate = pickup && !Number.isNaN(pickup.getTime()) ? pickup.toISOString().slice(0, 10) : "";
+  const pickupTime =
+    pickup && !Number.isNaN(pickup.getTime())
+      ? `${String(pickup.getHours()).padStart(2, "0")}:${String(pickup.getMinutes()).padStart(2, "0")}`
+      : "10:00";
+  const hubName = booking.hub || "";
+  const matchingHub = HUB_LOCATIONS.find(
+    (h) => h.name.toLowerCase() === hubName.toLowerCase()
+  );
+
+  return {
+    id: String(booking._id),
+    _id: String(booking._id),
+    vehicle: normalizeBackendVehicle(booking.vehicle) || { id: "", name: "Vehicle", hubName },
+    hubId: matchingHub?.id || HUB_LOCATIONS[0].id,
+    hubName,
+    pickupDate,
+    pickupTime,
+    startTimeIso: booking.pickupAt || "",
+    endTimeIso: booking.dropAt || "",
+    durationHours,
+    customerName: booking.user?.name || "Customer",
+    customerEmail: booking.user?.email || "",
+    customerPhone: booking.user?.phone || "",
+    userId: String(booking.user?._id || booking.user || ""),
+    rentalAmount: Number(booking.rentalAmount || 0),
+    securityDeposit: Number(booking.securityDepositAmount || 0),
+    totalPaid: Number(booking.totalAmount || 0),
+    bookingTotal: Number(booking.totalAmount || 0),
+    status: toDisplayBookingStatus(booking.status),
+    rawStatus: booking.status,
+    paymentStatus: toDisplayPaymentStatus(booking.payment?.status),
+    payment: booking.payment || null,
+    preRideChecklist: booking.preRideChecklist || null,
+    extensionRequest: booking.extensionRequest || null,
+    depositRefund: booking.depositRefund || {
+      status: booking.payment?.securityDeposit?.status === "settled" ? "refunded" : "held",
+      amount: Number(booking.securityDepositAmount || 0),
+    },
+    depositStatus: booking.depositRefund?.status || booking.payment?.securityDeposit?.status || "Held",
+    lateFee: Number(booking.payment?.securityDeposit?.lateFeeDeducted || 0),
+    damageDeduction: Number(booking.payment?.securityDeposit?.damageFeeDeducted || 0),
+    refundAmount: Number(booking.payment?.refundedAmount || 0),
+    createdAt: booking.createdAt ? new Date(booking.createdAt).toLocaleString() : "",
+    bookingHistory: [],
+    paymentRefunds: [],
+  };
+}
+
+export function BookingProvider({ children }) {
+  const { staffToken, isStaffLoggedIn, logoutStaff } = useAuth();
+  const [vehicles, setVehicles] = useState([]);
+  const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [selectedHubId, setSelectedHubId] = useState(HUB_LOCATIONS[0].id);
   const [areaQuery, setAreaQuery] = useState("");
@@ -338,14 +341,7 @@ export function BookingProvider({ children }) {
   const [helmetCount, setHelmetCount] = useState(1);
   const [couponCode, setCouponCode] = useState("");
   const [coupons, setCoupons] = useState(INITIAL_COUPONS);
-  const [rides, setRides] = useState(() =>
-    INITIAL_RIDES.map((ride) => ({
-      ...ride,
-      paymentStatus: "Paid",
-      paymentRefunds: [],
-      bookingHistory: [],
-    }))
-  );
+  const [rides, setRides] = useState([]);
   const [activeInvoiceRide, setActiveInvoiceRide] = useState(null);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [supportTickets, setSupportTickets] = useState(INITIAL_SUPPORT_TICKETS);
@@ -357,6 +353,69 @@ export function BookingProvider({ children }) {
     error: "",
     source: "default",
   });
+
+  const adminFetch = useCallback(
+    async (path, options = {}) => {
+      if (!staffToken) {
+        throw new Error("Admin authentication token is missing.");
+      }
+      const response = await fetch(`${API_ROOT}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${staffToken}`,
+          ...(options.headers || {}),
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403) {
+        logoutStaff();
+        throw new Error(data?.message || "Admin session expired. Please sign in again.");
+      }
+      if (!response.ok) {
+        throw new Error(data?.message || `Request failed (HTTP ${response.status})`);
+      }
+      return data;
+    },
+    [staffToken, logoutStaff]
+  );
+
+  const refreshVehicles = useCallback(async () => {
+    if (!isStaffLoggedIn || !staffToken) return;
+    setVehiclesLoading(true);
+    try {
+      const data = await adminFetch("/vehicles/all");
+      const list = Array.isArray(data?.vehicles) ? data.vehicles : [];
+      setVehicles(list.map(normalizeBackendVehicle).filter(Boolean));
+      setApiError("");
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to load vehicles.");
+    } finally {
+      setVehiclesLoading(false);
+    }
+  }, [adminFetch, isStaffLoggedIn, staffToken]);
+
+  const refreshBookings = useCallback(async () => {
+    if (!isStaffLoggedIn || !staffToken) return;
+    setBookingsLoading(true);
+    try {
+      const data = await adminFetch("/admin/bookings");
+      const list = Array.isArray(data?.bookings) ? data.bookings : [];
+      setRides(list.map(normalizeBackendBooking));
+      setApiError("");
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to load bookings.");
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, [adminFetch, isStaffLoggedIn, staffToken]);
+
+  useEffect(() => {
+    if (isStaffLoggedIn && staffToken) {
+      refreshVehicles();
+      refreshBookings();
+    }
+  }, [isStaffLoggedIn, staffToken, refreshVehicles, refreshBookings]);
 
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(600);
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
@@ -578,87 +637,145 @@ export function BookingProvider({ children }) {
   }, []);
 
   const setVehicleStatus = useCallback(
-    (vehicleId, status, actorRole = "fleet") => {
-      setVehicles((prev) =>
-        prev.map((veh) => {
-          if (veh.id !== vehicleId) return veh;
-          if (status === "Available") {
-            return { ...veh, available: true, maintenance: false, retired: false };
-          }
-          if (status === "Booked") {
-            return { ...veh, available: false, maintenance: false, retired: false };
-          }
-          if (status === "Maintenance") {
-            return { ...veh, available: false, maintenance: true, retired: false };
-          }
-          if (status === "Retired") {
-            return { ...veh, available: false, maintenance: false, retired: true };
-          }
-          return veh;
-        })
-      );
-      addAuditLog(actorRole, "VEHICLE_STATUS_CHANGED", vehicleId, `Status set to ${status}.`);
+    async (vehicleId, status, actorRole = "fleet") => {
+      try {
+        let data;
+        if (status === "Retired") {
+          data = await adminFetch(`/vehicles/${vehicleId}/retire`, { method: "PATCH" });
+        } else {
+          const mapped =
+            status === "Available"
+              ? "available"
+              : status === "Booked"
+              ? "booked"
+              : status === "Maintenance"
+              ? "maintenance"
+              : String(status || "available").toLowerCase();
+          data = await adminFetch(`/vehicles/${vehicleId}`, {
+            method: "PUT",
+            body: JSON.stringify({ status: mapped }),
+          });
+        }
+        const normalized = normalizeBackendVehicle(data.vehicle);
+        if (normalized) {
+          setVehicles((prev) => prev.map((veh) => (veh.id === vehicleId ? normalized : veh)));
+        }
+        addAuditLog(actorRole, "VEHICLE_STATUS_CHANGED", vehicleId, `Status set to ${status}.`);
+        return { ok: true, vehicle: normalized };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update status." };
+      }
     },
-    [addAuditLog]
+    [adminFetch, addAuditLog]
   );
 
   const addVehicle = useCallback(
-    (vehicleInput, actorRole = "admin") => {
+    async (vehicleInput, actorRole = "admin") => {
       const hub = hubs.find((h) => h.id === vehicleInput.hubId) || hubs[0];
-      const hourlyRate = Math.max(20, Number(vehicleInput.hourlyRate) || 49);
-      const newVehicle = {
-        id: `veh-${Math.floor(200 + Math.random() * 799)}`,
-        name: vehicleInput.name?.trim() || "New Two-Wheeler",
-        category: vehicleInput.category || "Scooter",
-        fuelType: vehicleInput.fuelType || "Petrol",
-        transmission: vehicleInput.transmission || "Automatic",
-        hubId: hub.id,
-        hubName: hub.name,
-        rating: 4.8,
-        reviewsCount: 1,
-        available: true,
-        maintenance: false,
-        retired: false,
-        helmetIncluded: true,
-        securityDeposit: Math.max(500, Number(vehicleInput.securityDeposit) || 1000),
-        hourlyRate,
-        dailyRate: Math.max(100, Number(vehicleInput.dailyRate) || Math.round((599 * hourlyRate) / 49)),
-        lateFeePerHour: Math.max(20, Number(vehicleInput.lateFeePerHour) || Math.round(hourlyRate * 1.5)),
-        gracePeriodMinutes: Math.max(0, Number(vehicleInput.gracePeriodMinutes ?? 15)),
-        kmLimitPerHour: Number(vehicleInput.kmLimitPerHour) || 15,
-        extraKmCharge: Number(vehicleInput.extraKmCharge) || 4,
-        fuelPolicy: vehicleInput.fuelPolicy || "Return with the same fuel/charge level.",
-        image:
-          vehicleInput.image ||
-          vehicleInput.photos?.[0]?.dataUrl ||
-          "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=800&q=80",
-        documents: vehicleInput.documents || {},
-        photos: vehicleInput.photos || [],
-      };
-      setVehicles((prev) => [newVehicle, ...prev]);
-      addAuditLog(actorRole, "VEHICLE_ADDED", newVehicle.id, `Added ${newVehicle.name} at ${hub.name}.`);
-      return newVehicle;
+      const hourly = Math.max(20, Number(vehicleInput.hourlyRate) || 49);
+      const daily = Math.max(100, Number(vehicleInput.dailyRate) || Math.round((599 * hourly) / 49));
+      const securityDeposit = Math.max(0, Number(vehicleInput.securityDeposit ?? 1000));
+      const lateFeePerHour = Math.max(0, Number(vehicleInput.lateFeePerHour ?? Math.round(hourly * 1.5)));
+      const slot3h = Math.max(0, Number(vehicleInput.slot3hRate ?? Math.round(hourly * 2.5)));
+      const regNo =
+        String(vehicleInput.registrationNumber || "").trim().toUpperCase() ||
+        `CH01MR${Math.floor(1000 + Math.random() * 9000)}`;
+      const brand =
+        String(vehicleInput.brand || "").trim() ||
+        String(vehicleInput.name || "").trim().split(/\s+/)[0] ||
+        "MotoRide";
+      const imageCandidate =
+        String(vehicleInput.imageUrl || "").trim() ||
+        vehicleInput.image ||
+        vehicleInput.photos?.[0]?.dataUrl ||
+        "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=800&q=80";
+
+      try {
+        const data = await adminFetch("/vehicles", {
+          method: "POST",
+          body: JSON.stringify({
+            name: vehicleInput.name?.trim() || "New Two-Wheeler",
+            brand,
+            registrationNumber: regNo,
+            category: vehicleInput.category || "Scooter",
+            fuelType: vehicleInput.fuelType || "Petrol",
+            transmission: vehicleInput.transmission || "Automatic",
+            hub: hub.name,
+            pricing: {
+              slot3h,
+              hourly,
+              daily,
+              securityDeposit,
+              lateFeePerHour,
+            },
+            images: imageCandidate ? [imageCandidate] : [],
+            status: "available",
+          }),
+        });
+        const normalized = normalizeBackendVehicle(data.vehicle);
+        if (normalized) {
+          setVehicles((prev) => [normalized, ...prev]);
+          addAuditLog(actorRole, "VEHICLE_ADDED", normalized.id, `Added ${normalized.name} at ${hub.name}.`);
+        }
+        return { ok: true, vehicle: normalized };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to add vehicle." };
+      }
     },
-    [hubs, addAuditLog]
+    [adminFetch, hubs, addAuditLog]
   );
 
   const updateVehicle = useCallback(
-    (vehicleId, updates, actorRole = "admin") => {
+    async (vehicleId, updates, actorRole = "admin") => {
       const hubMatch = updates.hubId ? hubs.find((h) => h.id === updates.hubId) : null;
-      setVehicles((prev) =>
-        prev.map((veh) =>
-          veh.id === vehicleId
-            ? {
-                ...veh,
-                ...updates,
-                hubName: hubMatch ? hubMatch.name : updates.hubName || veh.hubName,
-              }
-            : veh
-        )
-      );
-      addAuditLog(actorRole, "VEHICLE_UPDATED", vehicleId, "Updated vehicle specifications/pricing.");
+      const payload = {};
+      if (updates.name !== undefined) payload.name = String(updates.name).trim();
+      if (updates.brand !== undefined && String(updates.brand).trim()) {
+        payload.brand = String(updates.brand).trim();
+      }
+      if (updates.registrationNumber !== undefined && String(updates.registrationNumber).trim()) {
+        payload.registrationNumber = String(updates.registrationNumber).trim().toUpperCase();
+      }
+      if (updates.category !== undefined) payload.category = updates.category;
+      if (updates.fuelType !== undefined) payload.fuelType = updates.fuelType;
+      if (updates.transmission !== undefined) payload.transmission = updates.transmission;
+      if (hubMatch || updates.hubName) payload.hub = hubMatch ? hubMatch.name : updates.hubName;
+      if (updates.imageUrl !== undefined && String(updates.imageUrl).trim()) {
+        payload.images = [String(updates.imageUrl).trim()];
+      } else if (Array.isArray(updates.photos) && updates.photos[0]?.dataUrl) {
+        payload.images = [updates.photos[0].dataUrl];
+      }
+
+      try {
+        const data = await adminFetch(`/vehicles/${vehicleId}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        const normalized = normalizeBackendVehicle(data.vehicle);
+        if (normalized) {
+          setVehicles((prev) => prev.map((veh) => (veh.id === vehicleId ? normalized : veh)));
+        }
+        addAuditLog(actorRole, "VEHICLE_UPDATED", vehicleId, "Updated vehicle specifications.");
+        return { ok: true, vehicle: normalized };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update vehicle." };
+      }
     },
-    [hubs, addAuditLog]
+    [adminFetch, hubs, addAuditLog]
+  );
+
+  const deleteVehicle = useCallback(
+    async (vehicleId, actorRole = "admin") => {
+      try {
+        await adminFetch(`/vehicles/${vehicleId}`, { method: "DELETE" });
+        setVehicles((prev) => prev.filter((veh) => veh.id !== vehicleId));
+        addAuditLog(actorRole, "VEHICLE_DELETED", vehicleId, "Deleted vehicle from fleet.");
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to delete vehicle." };
+      }
+    },
+    [adminFetch, addAuditLog]
   );
 
   const updateVehicleHourlyRate = useCallback((vehicleId, newRate) => {
@@ -678,23 +795,31 @@ export function BookingProvider({ children }) {
   }, []);
 
   const updateVehiclePricing = useCallback(
-    (vehicleId, pricingUpdates, actorRole = "admin") => {
-      setVehicles((prev) =>
-        prev.map((veh) => {
-          if (veh.id !== vehicleId) return veh;
-          return {
-            ...veh,
-            hourlyRate: Math.max(20, Number(pricingUpdates.hourlyRate ?? veh.hourlyRate)),
-            dailyRate: Math.max(100, Number(pricingUpdates.dailyRate ?? veh.dailyRate)),
-            lateFeePerHour: Math.max(20, Number(pricingUpdates.lateFeePerHour ?? veh.lateFeePerHour ?? 75)),
-            gracePeriodMinutes: Math.max(0, Number(pricingUpdates.gracePeriodMinutes ?? veh.gracePeriodMinutes ?? 15)),
-            securityDeposit: Math.max(0, Number(pricingUpdates.securityDeposit ?? veh.securityDeposit)),
-          };
-        })
-      );
-      addAuditLog(actorRole, "PRICING_UPDATED", vehicleId, "Updated hourly/daily/late fee/deposit settings.");
+    async (vehicleId, pricingUpdates, actorRole = "admin") => {
+      const existing = vehicles.find((v) => v.id === vehicleId);
+      const nextPricing = {
+        slot3h: Number(pricingUpdates.slot3hRate ?? existing?.slot3hRate ?? 0),
+        hourly: Math.max(20, Number(pricingUpdates.hourlyRate ?? existing?.hourlyRate ?? 49)),
+        daily: Math.max(100, Number(pricingUpdates.dailyRate ?? existing?.dailyRate ?? 499)),
+        securityDeposit: Math.max(0, Number(pricingUpdates.securityDeposit ?? existing?.securityDeposit ?? 1000)),
+        lateFeePerHour: Math.max(0, Number(pricingUpdates.lateFeePerHour ?? existing?.lateFeePerHour ?? 75)),
+      };
+      try {
+        const data = await adminFetch(`/vehicles/${vehicleId}`, {
+          method: "PUT",
+          body: JSON.stringify({ pricing: nextPricing }),
+        });
+        const normalized = normalizeBackendVehicle(data.vehicle);
+        if (normalized) {
+          setVehicles((prev) => prev.map((veh) => (veh.id === vehicleId ? normalized : veh)));
+        }
+        addAuditLog(actorRole, "PRICING_UPDATED", vehicleId, "Updated hourly/daily/late fee/deposit settings.");
+        return { ok: true, vehicle: normalized };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update pricing." };
+      }
     },
-    [addAuditLog]
+    [adminFetch, vehicles, addAuditLog]
   );
 
   const updateRideFleetInspection = useCallback(
@@ -872,7 +997,10 @@ export function BookingProvider({ children }) {
   const createBooking = useCallback(
     (vehicle, overrides = {}) => {
       const targetVehicle =
-        vehicles.find((v) => v.id === vehicle?.id) || vehicle || vehicles[0] || MOCK_VEHICLES[0];
+        vehicles.find((v) => v.id === vehicle?.id) || vehicle || vehicles[0] || null;
+      if (!targetVehicle) {
+        return { error: "No vehicle selected." };
+      }
       const slotDate = overrides.pickupDate || pickupDate;
       const slotTime = overrides.pickupTime || pickupTime;
       const hrs = Math.max(1, Number(overrides.durationHours ?? durationHours) || 1);
@@ -1336,97 +1464,88 @@ export function BookingProvider({ children }) {
   );
 
   const adminModifyBooking = useCallback(
-    (rideId, updates, actorRole = "admin") => {
+    async (rideId, updates, actorRole = "admin") => {
       const reason = String(updates.reason || updates.note || "").trim();
       if (!reason) return { ok: false, error: "A reason is required for booking changes." };
-      const target = rides.find((ride) => ride.id === rideId);
-      if (!target) return { ok: false, error: "Booking not found." };
-      const { hubId, pickupDate: nextDate, pickupTime: nextTime, durationHours: nextHrs, status: nextStatus } = updates;
-      const targetHub = hubId ? hubs.find((h) => h.id === hubId) : null;
-      if (hubId && !targetHub) return { ok: false, error: "Pickup hub was not found." };
-      if (nextDate && Number.isNaN(new Date(`${nextDate}T00:00:00`).getTime())) {
-        return { ok: false, error: "Pickup date is invalid." };
+      const nextStatusRaw = String(updates.status || "confirmed").trim().toLowerCase().replace(/\s+/g, "_");
+      try {
+        const data = await adminFetch(`/admin/bookings/${rideId}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: nextStatusRaw }),
+        });
+        if (data?.booking) {
+          const normalized = normalizeBackendBooking(data.booking);
+          setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
+        }
+        addAuditLog(actorRole, "BOOKING_MANUAL_OVERRIDE", rideId, `Booking updated (${nextStatusRaw}). Reason: ${reason}`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update booking." };
       }
-      if (nextTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(nextTime)) {
-        return { ok: false, error: "Pickup time is invalid." };
-      }
-      if (nextStatus && !["Confirmed", "Active", "Overdue", "Completed", "Cancelled"].includes(nextStatus)) {
-        return { ok: false, error: "Unsupported booking status." };
-      }
-      const targetVehicle = updates.vehicleId
-        ? vehicles.find((vehicle) => vehicle.id === updates.vehicleId)
-        : target.vehicle;
-      if (updates.vehicleId && !targetVehicle) {
-        return { ok: false, error: "Assigned vehicle was not found." };
-      }
-      const adjustmentAmount = Number(updates.adjustmentAmount || 0);
-      if (!Number.isFinite(adjustmentAmount)) {
-        return { ok: false, error: "Adjustment must be a valid amount." };
-      }
-      if (nextHrs != null && (!Number.isFinite(Number(nextHrs)) || Number(nextHrs) < 1)) {
-        return { ok: false, error: "Booking duration must be at least one hour." };
-      }
-      const historyEntry = {
-        id: `HST-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        action: "Manual override",
-        reason,
-        actorRole,
-        createdAt: new Date().toLocaleString(),
-        adjustmentAmount,
-        previousStatus: target.status,
-        nextStatus: nextStatus || target.status,
-        details: `${target.vehicle?.name || "Vehicle"}${targetVehicle?.id !== target.vehicle?.id ? ` → ${targetVehicle?.name || "Vehicle"}` : ""}; ${target.pickupDate} ${target.pickupTime} → ${nextDate || target.pickupDate} ${nextTime || target.pickupTime}; ${target.durationHours}h → ${nextHrs ?? target.durationHours}h.`,
-      };
-      setRides((prev) =>
-        prev.map((ride) => {
-          if (ride.id !== rideId) return ride;
-          const hrs = Math.max(1, Number(nextHrs ?? ride.durationHours));
-          const pDate = nextDate || ride.pickupDate;
-          const pTime = nextTime || ride.pickupTime;
-          return {
-            ...ride,
-            hubId: targetHub ? targetHub.id : ride.hubId,
-            hubName: targetHub ? targetHub.name : ride.hubName,
-            pickupDate: pDate,
-            pickupTime: pTime,
-            durationHours: hrs,
-            startTimeIso: toIsoSlot(pDate, pTime, 0),
-            endTimeIso: toIsoSlot(pDate, pTime, hrs),
-            status: nextStatus || ride.status,
-            vehicle: targetVehicle,
-            bookingTotal: Math.max(
-              0,
-              (ride.bookingTotal ?? ride.totalPaid ?? 0) + adjustmentAmount
-            ),
-            manualAdjustmentTotal: (ride.manualAdjustmentTotal || 0) + adjustmentAmount,
-            bookingHistory: [...(ride.bookingHistory || []), historyEntry],
-          };
-        })
-      );
-      addAuditLog(
-        actorRole,
-        "BOOKING_MANUAL_OVERRIDE",
-        rideId,
-        `Booking updated (${nextStatus || target.status}); adjustment ₹${adjustmentAmount}. Reason: ${reason}`
-      );
-      return { ok: true };
     },
-    [hubs, rides, vehicles, addAuditLog]
+    [adminFetch, addAuditLog]
   );
 
   const adminCancelBooking = useCallback(
-    (rideId, reason, actorRole = "admin") => {
+    async (rideId, reason, actorRole = "admin") => {
       const cleanReason = String(reason || "").trim();
       if (!cleanReason) return { ok: false, error: "A cancellation reason is required." };
-      const target = rides.find((ride) => ride.id === rideId);
-      if (!target) return { ok: false, error: "Booking not found." };
-      if (target.status === "Cancelled") return { ok: false, error: "Booking is already cancelled." };
-      if (target.status === "Completed") return { ok: false, error: "Completed bookings cannot be cancelled." };
-      cancelRide(rideId, cleanReason, actorRole);
-      addAuditLog(actorRole, "BOOKING_CANCELLED", rideId, reason);
-      return { ok: true };
+      try {
+        const data = await adminFetch(`/admin/bookings/${rideId}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "cancelled" }),
+        });
+        if (data?.booking) {
+          const normalized = normalizeBackendBooking(data.booking);
+          setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
+        }
+        addAuditLog(actorRole, "BOOKING_CANCELLED", rideId, cleanReason);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to cancel booking." };
+      }
     },
-    [cancelRide, rides, addAuditLog]
+    [adminFetch, addAuditLog]
+  );
+
+  const reviewBookingExtension = useCallback(
+    async (rideId, action, actorRole = "admin") => {
+      try {
+        const data = await adminFetch(`/admin/bookings/${rideId}/extension`, {
+          method: "PATCH",
+          body: JSON.stringify({ action }),
+        });
+        if (data?.booking) {
+          const normalized = normalizeBackendBooking(data.booking);
+          setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
+        }
+        addAuditLog(actorRole, `EXTENSION_${String(action).toUpperCase()}`, rideId, `Extension ${action}.`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to review extension." };
+      }
+    },
+    [adminFetch, addAuditLog]
+  );
+
+  const updateDepositRefundStatus = useCallback(
+    async (rideId, status, amount, actorRole = "admin") => {
+      try {
+        const data = await adminFetch(`/admin/bookings/${rideId}/deposit-refund`, {
+          method: "PATCH",
+          body: JSON.stringify({ status, amount }),
+        });
+        if (data?.booking) {
+          const normalized = normalizeBackendBooking(data.booking);
+          setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
+        }
+        addAuditLog(actorRole, "DEPOSIT_REFUND_UPDATED", rideId, `Deposit refund set to ${status}.`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update deposit refund." };
+      }
+    },
+    [adminFetch, addAuditLog]
   );
 
   const updateRidePaymentStatus = useCallback(
@@ -1751,6 +1870,11 @@ export function BookingProvider({ children }) {
         detectUserLocation,
         clearUserLocation,
         vehicles,
+        vehiclesLoading,
+        bookingsLoading,
+        apiError,
+        refreshVehicles,
+        refreshBookings,
         selectedVehicle,
         setSelectedVehicle,
         toggleVehicleAvailability,
@@ -1758,6 +1882,7 @@ export function BookingProvider({ children }) {
         setVehicleStatus,
         addVehicle,
         updateVehicle,
+        deleteVehicle,
         updateVehicleHourlyRate,
         updateVehiclePricing,
         updateRideFleetInspection,
@@ -1792,6 +1917,8 @@ export function BookingProvider({ children }) {
         cancelRide,
         adminModifyBooking,
         adminCancelBooking,
+        reviewBookingExtension,
+        updateDepositRefundStatus,
         updateRidePaymentStatus,
         processPaymentRefund,
         settleBookingDeposit,

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "motoride_auth_v1";
+const ADMIN_STORAGE_KEY = "motoride_admin_auth_v1";
 
 const INITIAL_DIRECTORY = [
   {
@@ -107,6 +108,28 @@ function loadSavedState() {
   }
 }
 
+function loadSavedToken() {
+  try {
+    return localStorage.getItem("token") || "";
+  } catch {
+    return "";
+  }
+}
+
+function loadSavedAdminSession() {
+  try {
+    const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
+    if (!raw) return { token: "", user: null };
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || parsed?.user?.role !== "admin") {
+      return { token: "", user: null };
+    }
+    return { token: parsed.token, user: parsed.user };
+  } catch {
+    return { token: "", user: null };
+  }
+}
+
 export function AuthProvider({ children }) {
   const saved = loadSavedState();
 
@@ -126,17 +149,19 @@ export function AuthProvider({ children }) {
   const [staffSession, setStaffSession] = useState(
     saved?.staffSession || { isAuthenticated: false, staff: null }
   );
+  const [token, setToken] = useState(() => loadSavedToken() || saved?.token || "");
+  const [adminSession, setAdminSession] = useState(() => loadSavedAdminSession());
 
   useEffect(() => {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ users, customerSession, staffSession })
+        JSON.stringify({ users, customerSession, staffSession, token })
       );
     } catch {
       // Ignore storage quota issues in restricted browsers
     }
-  }, [users, customerSession, staffSession]);
+  }, [users, customerSession, staffSession, token]);
 
   const activeCustomer =
     users.find((u) => u.id === customerSession.userId) || users[0];
@@ -145,7 +170,51 @@ export function AuthProvider({ children }) {
   const user = {
     ...activeCustomer,
     isAuthenticated: customerSession.isAuthenticated,
-    role: staffSession.isAuthenticated ? staffSession.staff.role : "customer",
+    role: staffSession.isAuthenticated ? staffSession.staff.role : activeCustomer?.role || "customer",
+  };
+
+  const saveBackendSession = ({ token: authToken, user: authenticatedUser }) => {
+    const userId = String(authenticatedUser?.id || authenticatedUser?._id || "");
+    if (!authToken || !userId) {
+      throw new Error("The authentication response did not include a token and user.");
+    }
+
+    const existingUser = users.find(
+      (item) =>
+        item.id === userId ||
+        item.email?.toLowerCase() === authenticatedUser.email?.toLowerCase()
+    );
+    const savedUser = {
+      ...existingUser,
+      ...authenticatedUser,
+      id: userId,
+      kycStatus: authenticatedUser.kycStatus || existingUser?.kycStatus || "pending",
+      drivingLicenceNo:
+        authenticatedUser.drivingLicenceNo ||
+        authenticatedUser.drivingLicenseNumber ||
+        existingUser?.drivingLicenceNo ||
+        "",
+    };
+
+    localStorage.setItem("token", authToken);
+    setToken(authToken);
+    setUsers((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) =>
+          item.id === userId ||
+          item.email?.toLowerCase() === authenticatedUser.email?.toLowerCase()
+      );
+      if (existingIndex < 0) return [savedUser, ...prev];
+      return prev.map((item, index) =>
+        index === existingIndex ? { ...item, ...savedUser } : item
+      );
+    });
+    setCustomerSession({ isAuthenticated: true, userId });
+  };
+
+  const clearBackendSession = () => {
+    localStorage.removeItem("token");
+    setToken("");
   };
 
   const loginWithOtp = (phone) => {
@@ -154,6 +223,7 @@ export function AuthProvider({ children }) {
       users.find((u) => u.phone.replace(/\s+/g, "") === cleanPhone.replace(/\s+/g, "")) ||
       activeCustomer;
 
+    clearBackendSession();
     setCustomerSession({ isAuthenticated: true, userId: matched.id });
   };
 
@@ -176,11 +246,13 @@ export function AuthProvider({ children }) {
       kycNote: "KYC pending submission.",
     };
 
+    clearBackendSession();
     setUsers((prev) => [newUser, ...prev]);
     setCustomerSession({ isAuthenticated: true, userId: newId });
   };
 
   const logoutUser = () => {
+    clearBackendSession();
     setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
   };
 
@@ -203,6 +275,28 @@ export function AuthProvider({ children }) {
 
   const logoutStaff = () => {
     setStaffSession({ isAuthenticated: false, staff: null });
+  };
+
+  const saveAdminSession = ({ token: nextAdminToken, user: nextAdminUser }) => {
+    if (!nextAdminToken || nextAdminUser?.role !== "admin") {
+      throw new Error("Admin privileges are required.");
+    }
+    const next = { token: nextAdminToken, user: nextAdminUser };
+    try {
+      localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota issues
+    }
+    setAdminSession(next);
+  };
+
+  const logoutAdmin = () => {
+    try {
+      localStorage.removeItem(ADMIN_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setAdminSession({ token: "", user: null });
   };
 
   const updateProfile = (updates) => {
@@ -288,10 +382,17 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        token,
         users,
         isCustomerLoggedIn: customerSession.isAuthenticated,
         isStaffLoggedIn: staffSession.isAuthenticated,
         staffUser: staffSession.staff,
+        adminToken: adminSession.token,
+        adminUser: adminSession.user,
+        isAdminLoggedIn: Boolean(adminSession.token && adminSession.user?.role === "admin"),
+        saveBackendSession,
+        saveAdminSession,
+        logoutAdmin,
         loginWithOtp,
         registerUser,
         logoutUser,

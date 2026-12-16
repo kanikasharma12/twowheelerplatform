@@ -1,0 +1,273 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const router = express.Router();
+const Booking = require("../models/Booking");
+const Payment = require("../models/Payment");
+const Vehicle = require("../models/Vehicle");
+const { protect } = require("../middleware/authMiddleware");
+
+// Nayi booking + Payment record banana
+router.post("/", protect, async (req, res) => {
+  try {
+    const {
+      vehicleId,
+      hub,
+      pickupAt,
+      dropAt,
+      rentalAmount = 0,
+      securityDepositAmount = 1000,
+    } = req.body;
+
+    const userId = req.user?._id || req.user?.id;
+
+    if (
+      typeof vehicleId !== "string" ||
+      !/^[a-f\d]{24}$/i.test(vehicleId) ||
+      !hub ||
+      !pickupAt ||
+      !dropAt
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A MongoDB vehicleId, hub, pickupAt, and dropAt are required",
+      });
+    }
+
+    const pickupDate = new Date(pickupAt);
+    const dropDate = new Date(dropAt);
+    if (
+      Number.isNaN(pickupDate.getTime()) ||
+      Number.isNaN(dropDate.getTime()) ||
+      dropDate <= pickupDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid pickup and later drop-off time are required",
+      });
+    }
+
+    const vehicle = await Vehicle.findById(vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({
+        success: false,
+        message: "Vehicle not found",
+      });
+    }
+    if (vehicle.status !== "available") {
+      return res.status(409).json({
+        success: false,
+        message: `Vehicle is not bookable while its status is ${vehicle.status}`,
+      });
+    }
+
+    const cleanRental = Number(rentalAmount);
+    const cleanDeposit = Number(securityDepositAmount);
+    const expectedDeposit = Number(vehicle.pricing?.securityDeposit || 0);
+    if (!Number.isFinite(cleanRental) || cleanRental < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "rentalAmount must be a non-negative number",
+      });
+    }
+    if (!Number.isFinite(cleanDeposit) || cleanDeposit !== expectedDeposit) {
+      return res.status(409).json({
+        success: false,
+        message: "Security deposit changed; reload the vehicle and retry",
+      });
+    }
+    const totalAmount = cleanRental + cleanDeposit;
+
+    const booking = await Booking.create({
+      user: userId,
+      vehicle: vehicleId,
+      hub,
+      pickupAt,
+      dropAt,
+      rentalAmount: cleanRental,
+      securityDepositAmount: cleanDeposit,
+      totalAmount,
+      status: "pending_payment",
+    });
+
+    const payment = await Payment.create({
+      bookingId: booking._id,
+      userId: userId,
+      rentalAmount: cleanRental,
+      securityDeposit: {
+        heldAmount: cleanDeposit,
+        releasedAmount: 0,
+        lateFeeDeducted: 0,
+        damageFeeDeducted: 0,
+        status: "held",
+      },
+      status: "pending",
+    });
+
+    res.status(201).json({
+      success: true,
+      booking,
+      payment,
+      paymentId: payment._id,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+});
+
+// Logged-in user ki apni bookings dekhna
+router.get("/my", protect, async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const bookings = await Booking.find({ user: userId })
+      .populate("vehicle")
+      .sort({ createdAt: -1 });
+    const payments = await Payment.find({ userId })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+    const paymentsByBookingId = new Map(
+      payments.map((payment) => [String(payment.bookingId), payment])
+    );
+
+    res.json({
+      success: true,
+      bookings: bookings.map((booking) => ({
+        ...booking.toObject(),
+        payment: paymentsByBookingId.get(String(booking._id)) || null,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Customer: Submit pre-ride inspection checklist & photos
+router.patch("/:id/pre-ride-checklist", protect, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+
+    const booking = await Booking.findById(req.params.id).populate("vehicle");
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+    const userId = req.user?._id || req.user?.id;
+    if (String(booking.user) !== String(userId)) {
+      return res.status(403).json({ success: false, message: "Not authorized to update this booking" });
+    }
+    if (!["confirmed", "active"].includes(booking.status)) {
+      return res.status(409).json({
+        success: false,
+        message: "Pre-ride checklist can only be submitted for confirmed or active bookings",
+      });
+    }
+
+    const items = Array.isArray(req.body?.items)
+      ? req.body.items.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const photos = Array.isArray(req.body?.photos)
+      ? req.body.photos.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const notes = typeof req.body?.notes === "string" ? req.body.notes.trim() : "";
+
+    if (items.length === 0 && photos.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Select at least one checklist item or attach an inspection photo",
+      });
+    }
+
+    booking.preRideChecklist = {
+      items,
+      photos,
+      notes,
+      submittedAt: new Date(),
+    };
+    await booking.save();
+
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    res.json({
+      success: true,
+      message: "Pre-ride checklist saved",
+      booking: {
+        ...booking.toObject(),
+        payment: payment || null,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Customer: Request a ride extension
+router.patch("/:id/extend", protect, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+
+    const booking = await Booking.findById(req.params.id).populate("vehicle");
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+    const userId = req.user?._id || req.user?.id;
+    if (String(booking.user) !== String(userId)) {
+      return res.status(403).json({ success: false, message: "Not authorized to extend this booking" });
+    }
+    if (!["confirmed", "active"].includes(booking.status)) {
+      return res.status(409).json({
+        success: false,
+        message: "Only confirmed or active rides can be extended",
+      });
+    }
+
+    const requestedDropAt = new Date(req.body?.requestedDropAt);
+    const currentDrop = new Date(booking.dropAt);
+    if (Number.isNaN(requestedDropAt.getTime()) || requestedDropAt <= currentDrop) {
+      return res.status(400).json({
+        success: false,
+        message: "New return date/time must be after the current return time",
+      });
+    }
+
+    const extraHours = Math.max(
+      1,
+      Math.ceil((requestedDropAt.getTime() - currentDrop.getTime()) / (1000 * 60 * 60))
+    );
+    const hourlyRate = Number(booking.vehicle?.pricing?.hourly || 50);
+    const extraCost = Math.round(extraHours * hourlyRate);
+
+    booking.extensionRequest = {
+      requestedDropAt,
+      extraHours,
+      extraCost,
+      status: "pending",
+      requestedAt: new Date(),
+      reviewedAt: undefined,
+    };
+    await booking.save();
+
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    res.json({
+      success: true,
+      message: "Ride extension request submitted",
+      booking: {
+        ...booking.toObject(),
+        payment: payment || null,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+module.exports = router;

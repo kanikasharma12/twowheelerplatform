@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { API_ROOT } from "../utils/apiBase";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "motoride_auth_v1";
+const STAFF_TOKEN_KEY = "motoride_admin_token_v1";
 
 const INITIAL_DIRECTORY = [
   {
@@ -91,12 +93,6 @@ const INITIAL_DIRECTORY = [
   },
 ];
 
-const STAFF_ACCOUNTS = [
-  { id: "STF-01", name: "Admin Lead", email: "admin@motoride.in", role: "admin" },
-  { id: "STF-02", name: "Fleet Lead", email: "fleet@motoride.in", role: "fleet" },
-  { id: "STF-03", name: "Support Lead", email: "support@motoride.in", role: "support" },
-];
-
 function loadSavedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -107,25 +103,89 @@ function loadSavedState() {
   }
 }
 
+function loadSavedStaffSession(saved) {
+  const token =
+    sessionStorage.getItem(STAFF_TOKEN_KEY) ||
+    localStorage.getItem(STAFF_TOKEN_KEY) ||
+    saved?.staffSession?.token ||
+    "";
+  const staff = saved?.staffSession?.staff || null;
+  if (!token || staff?.role !== "admin") {
+    return { isAuthenticated: false, staff: null, token: "" };
+  }
+  return { isAuthenticated: true, staff, token };
+}
+
+function mapBackendUser(u) {
+  return {
+    id: String(u._id || u.id),
+    _id: String(u._id || u.id),
+    name: u.name || "",
+    email: u.email || "",
+    phone: u.phone || "",
+    emergencyContactName: u.emergencyContactName || "",
+    emergencyContactPhone: u.emergencyContactPhone || "",
+    kycStatus: u.isBlocked ? "blocked" : u.kycStatus || "pending",
+    rawKycStatus: u.kycStatus || "pending",
+    isBlocked: Boolean(u.isBlocked),
+    kycMethod: "DigiLocker / Offline Mask",
+    drivingLicenceNo: u.drivingLicenseNumber || "",
+    licenseExpiry: u.licenseExpiry || "2028-06-30",
+    maskedIdNo: u.maskedIdNo || "",
+    dlFrontFile: u.dlFrontFile || "",
+    dlBackFile: u.dlBackFile || "",
+    selfieMatched: u.kycStatus === "verified",
+    kycNote: u.kycRejectionReason || "",
+  };
+}
+
 export function AuthProvider({ children }) {
   const saved = loadSavedState();
 
-  const [users, setUsers] = useState(() => {
-    const base = saved?.users;
-    if (!Array.isArray(base) || base.length === 0) return INITIAL_DIRECTORY;
-    const byId = new Map(INITIAL_DIRECTORY.map((u) => [u.id, u]));
-    return base.map((u) => ({
-      ...(byId.get(u.id) || {}),
-      ...u,
-      licenseExpiry: u.licenseExpiry || byId.get(u.id)?.licenseExpiry || "2028-06-30",
-    }));
-  });
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
   const [customerSession, setCustomerSession] = useState(
     saved?.customerSession || { isAuthenticated: false, userId: INITIAL_DIRECTORY[0].id }
   );
-  const [staffSession, setStaffSession] = useState(
-    saved?.staffSession || { isAuthenticated: false, staff: null }
-  );
+  const [staffSession, setStaffSession] = useState(() => loadSavedStaffSession(saved));
+
+  const fetchBackendUsers = async (tokenOverride) => {
+    const activeToken = tokenOverride || staffSession.token;
+    if (!activeToken) return;
+    setUsersLoading(true);
+    setUsersError("");
+    try {
+      const response = await fetch(`${API_ROOT}/admin/users`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403) {
+        try {
+          localStorage.removeItem(STAFF_TOKEN_KEY);
+          sessionStorage.removeItem(STAFF_TOKEN_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+        setStaffSession({ isAuthenticated: false, staff: null, token: "" });
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to load users (HTTP ${response.status})`);
+      }
+      setUsers((Array.isArray(data?.users) ? data.users : []).map(mapBackendUser));
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : "Failed to load users.");
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (staffSession.isAuthenticated && staffSession.token && staffSession.staff?.role === "admin") {
+      fetchBackendUsers(staffSession.token);
+    }
+  }, [staffSession.isAuthenticated, staffSession.token, staffSession.staff?.role]);
 
   useEffect(() => {
     try {
@@ -184,25 +244,63 @@ export function AuthProvider({ children }) {
     setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
   };
 
-  const loginStaff = ({ email, role }) => {
-    const matched =
-      STAFF_ACCOUNTS.find(
-        (s) => s.email.toLowerCase() === (email || "").trim().toLowerCase()
-      ) || {
-        id: "STF-CUSTOM",
-        name: role === "fleet" ? "Fleet Manager" : role === "support" ? "Support Executive" : "System Admin",
-        email: email || "staff@motoride.in",
-        role: role || "admin",
-      };
+  const loginStaff = async ({ email, password, keepSignedIn = false }) => {
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    if (!normalizedEmail || !password) {
+      throw new Error("Email and password are required.");
+    }
+
+    let response;
+    try {
+      response = await fetch(`${API_ROOT}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail, password }),
+      });
+    } catch {
+      throw new Error("Cannot reach MotoRide server. Ensure the backend is running on port 5000.");
+    }
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.message || `Invalid email or password (HTTP ${response.status}).`);
+    }
+    if (!data?.token || !data?.user) {
+      throw new Error("Authentication response did not include a token and user.");
+    }
+    if (data.user.role !== "admin") {
+      throw new Error("Access denied. Only accounts with admin role can sign in here.");
+    }
+
+    try {
+      if (keepSignedIn) {
+        localStorage.setItem(STAFF_TOKEN_KEY, data.token);
+        sessionStorage.removeItem(STAFF_TOKEN_KEY);
+      } else {
+        sessionStorage.setItem(STAFF_TOKEN_KEY, data.token);
+        localStorage.removeItem(STAFF_TOKEN_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
 
     setStaffSession({
       isAuthenticated: true,
-      staff: { ...matched, role: role || matched.role },
+      staff: data.user,
+      token: data.token,
     });
+
+    return data.user;
   };
 
   const logoutStaff = () => {
-    setStaffSession({ isAuthenticated: false, staff: null });
+    try {
+      localStorage.removeItem(STAFF_TOKEN_KEY);
+      sessionStorage.removeItem(STAFF_TOKEN_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setStaffSession({ isAuthenticated: false, staff: null, token: "" });
   };
 
   const updateProfile = (updates) => {
@@ -269,19 +367,50 @@ export function AuthProvider({ children }) {
     );
   };
 
-  const reviewUserKyc = (userId, nextStatus, kycNote = "") => {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === userId
-          ? {
-              ...u,
-              kycStatus: nextStatus,
-              selfieMatched: nextStatus === "verified" ? true : u.selfieMatched,
-              kycNote: kycNote || u.kycNote,
-            }
-          : u
-      )
-    );
+  const reviewUserKyc = async (userId, nextStatus, kycNote = "") => {
+    const token = staffSession.token;
+    if (!token) {
+      return { ok: false, error: "Admin authentication token is missing." };
+    }
+
+    try {
+      let response;
+      if (nextStatus === "blocked") {
+        response = await fetch(`${API_ROOT}/admin/users/${userId}/block`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ isBlocked: true }),
+        });
+      } else {
+        response = await fetch(`${API_ROOT}/admin/users/${userId}/kyc`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            kycStatus: nextStatus,
+            rejectionReason: nextStatus === "rejected" ? kycNote : "",
+          }),
+        });
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to update user (HTTP ${response.status})`);
+      }
+
+      if (data?.user) {
+        const mapped = mapBackendUser(data.user);
+        setUsers((prev) => prev.map((u) => (u.id === mapped.id ? mapped : u)));
+      }
+      return { ok: true, user: data?.user };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Failed to update KYC." };
+    }
   };
 
   return (
@@ -289,9 +418,17 @@ export function AuthProvider({ children }) {
       value={{
         user,
         users,
+        usersLoading,
+        usersError,
+        refreshUsers: fetchBackendUsers,
         isCustomerLoggedIn: customerSession.isAuthenticated,
-        isStaffLoggedIn: staffSession.isAuthenticated,
+        isStaffLoggedIn: Boolean(
+          staffSession.isAuthenticated &&
+            staffSession.token &&
+            staffSession.staff?.role === "admin"
+        ),
         staffUser: staffSession.staff,
+        staffToken: staffSession.token || "",
         loginWithOtp,
         registerUser,
         logoutUser,

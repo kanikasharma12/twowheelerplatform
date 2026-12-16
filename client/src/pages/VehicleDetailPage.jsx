@@ -5,24 +5,24 @@
  *   Description/Specifications/Reviews tabs, and package picker
  * - Right: Check Availability card with date/time/duration + Proceed to Checkout + scenic bike photo
  */
-import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
-import { MOCK_VEHICLES, PRICING_SLABS } from "../data/mockVehicles";
 import {
   calculateBaseRental,
   calculateBookingSummary,
   getTieredRateComparison,
+  STANDARD_PRICING_TIERS,
 } from "../utils/pricing";
-import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
+import { clampNotPastDate, clampNotPastTimeForDate, getNowLocalTimeStr, getTodayLocalDateStr } from "../utils/dateUtils";
 import { handleVehicleImageError } from "../utils/imageFallback";
+import { isMongoObjectId } from "../utils/vehicleIds";
 
 const SCENIC_BIKE_CARD =
   "https://images.unsplash.com/photo-1558980394-4c7c9299fe96?auto=format&fit=crop&w=800&q=80";
 
 export default function VehicleDetailPage() {
   const { id } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const booking = useBooking() || {};
 
@@ -41,38 +41,19 @@ export default function VehicleDetailPage() {
   const pickupDate = clampNotPastDate(booking.pickupDate, todayDate) || todayDate;
   const pickupTime = booking.pickupTime || "10:00";
 
-  const vehicle = useMemo(() => {
-    const list =
-      Array.isArray(booking.vehicles) && booking.vehicles.length > 0
-        ? booking.vehicles
-        : MOCK_VEHICLES;
+  const vehicle =
+    isMongoObjectId(id) && Array.isArray(booking.vehicles)
+      ? booking.vehicles.find(
+          (item) => isMongoObjectId(item?._id) && String(item._id) === String(id)
+        ) || null
+      : null;
 
-    const matchedById = list.find((item) => String(item.id) === String(id));
-    if (matchedById) return matchedById;
-    if (location.state?.vehicle) return location.state.vehicle;
+  const selectedHub = hubs.find(
+    (hub) => hub.id === vehicle?.hubId || hub.name === vehicle?.hubName
+  );
 
-    return (
-      booking.selectedVehicle ||
-      list[0] || {
-        id: id || "veh-101",
-        name: "Honda Activa 6G",
-        category: "Scooter",
-        hourlyRate: 49,
-        dailyRate: 499,
-        securityDeposit: 1000,
-      }
-    );
-  }, [id, location.state, booking.vehicles, booking.selectedVehicle]);
-
-  const selectedHub =
-    hubs.find((h) => h.id === vehicle?.hubId) ||
-    booking.selectedHub ||
-    booking.activeHub ||
-    booking.hub ||
-    hubs[0];
-
-  const hourlyRate = Number(vehicle?.hourlyRate ?? 49);
-  const dailyRate = Number(vehicle?.dailyRate ?? 499);
+  const hourlyRate = Number(vehicle?.hourlyRate ?? 0);
+  const dailyRate = Number(vehicle?.dailyRate ?? 0);
   const tierComparison = getTieredRateComparison(vehicle, durationHours);
   const summary =
     typeof booking.getPricingForVehicle === "function"
@@ -88,18 +69,46 @@ export default function VehicleDetailPage() {
     typeof booking.checkVehicleAvailability === "function"
       ? booking.checkVehicleAvailability(vehicle, pickupDate, pickupTime, durationHours)
       : {
-          available: !vehicle?.maintenance && vehicle?.available !== false,
-          reason: vehicle?.maintenance ? "Under Maintenance" : "Available",
+        available:
+          isMongoObjectId(vehicle?._id) &&
+          !vehicle?.maintenance &&
+          vehicle?.available !== false,
+        reason: vehicle?.maintenance ? "Under Maintenance" : "Available",
         };
 
   const handleProceedToCheckout = () => {
-    if (!availability.available) return;
+    if (!availability.available || !isMongoObjectId(vehicle?._id)) return;
     booking.setSelectedVehicle?.(vehicle);
     if (selectedHub?.id) {
       booking.setSelectedHubId?.(selectedHub.id);
     }
     navigate("/checkout", { state: { vehicle } });
   };
+
+  if (!vehicle) {
+    const loading = booking.vehicleCatalogStatus === "loading";
+    return (
+      <section style={{ maxWidth: "1100px", margin: "2rem auto", padding: "0 1.5rem" }}>
+        <h1>{loading ? "Loading vehicle..." : "Vehicle not found"}</h1>
+        <p role={loading ? "status" : "alert"}>
+          {loading
+            ? "Checking the backend vehicle catalog."
+            : booking.vehicleCatalogError || "This vehicle is not in the backend catalog."}
+        </p>
+        <Link to="/vehicles">Back to Bikes</Link>
+      </section>
+    );
+  }
+
+  const vehicleSpecs = [...new Set([
+    vehicle.fuelType,
+    vehicle.transmission,
+    vehicle.category,
+    Number(vehicle.kmLimitPerDay) > 0 ? `${vehicle.kmLimitPerDay} km/day` : "",
+  ].filter(Boolean))];
+  const vehicleInclusions = (Array.isArray(vehicle.includedPerks) ? vehicle.includedPerks : [])
+    .filter(Boolean);
+  const reviews = Array.isArray(vehicle.reviews) ? vehicle.reviews : [];
 
   return (
     <section
@@ -234,10 +243,14 @@ export default function VehicleDetailPage() {
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            <span style={{ color: "#f59e0b" }}>★</span>{" "}
-            <strong style={{ color: "#111827" }}>{vehicle.rating || 4.8}</strong>{" "}
-            ({Number(vehicle.reviewsCount || 850).toLocaleString("en-IN")} reviews) • Hub:{" "}
-            <strong>{selectedHub?.name || "Sector 17 Plaza Hub"}</strong>
+            {Number.isFinite(Number(vehicle.rating)) && Number(vehicle.reviewsCount) > 0 && (
+              <>
+                <span style={{ color: "#f59e0b" }}>★</span>{" "}
+                <strong style={{ color: "#111827" }}>{vehicle.rating}</strong>{" "}
+                ({Number(vehicle.reviewsCount).toLocaleString("en-IN")} reviews) •{" "}
+              </>
+            )}
+            Hub: <strong>{vehicle.hubName || selectedHub?.name || "Not specified"}</strong>
             {selectedHub?.lat && (
               <>
                 {" "}•{" "}
@@ -264,8 +277,7 @@ export default function VehicleDetailPage() {
           </div>
 
           <p style={{ margin: "0 0 0.85rem", fontSize: "0.92rem", color: "#475569", lineHeight: 1.55 }}>
-            {vehicle.description ||
-              "Well-maintained and hub-inspected two-wheeler ready for smooth city rides and highway trips."}
+            {vehicle.description || "Vehicle information and live pricing are loaded from the backend fleet catalog."}
           </p>
 
           {/* Compact Feature Specs */}
@@ -285,27 +297,25 @@ export default function VehicleDetailPage() {
               color: "#111827",
             }}
           >
-            <div>{vehicle.engineOrRange || "110cc"}</div>
-            <div>{vehicle.transmission || "Automatic"}</div>
-            <div>{vehicle.mileageOrRange || vehicle.brakes || "ABS"}</div>
-            <div>{vehicle.category || "Scooter"}</div>
+            {vehicleSpecs.map((spec) => <div key={spec}>{spec}</div>)}
           </div>
 
-          {/* Rental Inclusions */}
-          <div
-            style={{
-              padding: "0.6rem 0.85rem",
-              borderRadius: "10px",
-              backgroundColor: "#f0fdf4",
-              border: "1px solid #bbf7d0",
-              color: "#15803d",
-              fontSize: "0.8rem",
-              fontWeight: "600",
-              marginBottom: "1.2rem",
-            }}
-          >
-            ✓ {vehicle.inclusions || "1 Free Helmet • 200 km/day limit • Well-Serviced"}
-          </div>
+          {vehicleInclusions.length > 0 && (
+            <div
+              style={{
+                padding: "0.6rem 0.85rem",
+                borderRadius: "10px",
+                backgroundColor: "#f0fdf4",
+                border: "1px solid #bbf7d0",
+                color: "#15803d",
+                fontSize: "0.8rem",
+                fontWeight: "600",
+                marginBottom: "1.2rem",
+              }}
+            >
+              ✓ {vehicleInclusions.join(" • ")}
+            </div>
+          )}
 
           {/* Description | Specifications | Reviews Tabs */}
           <div style={{ borderBottom: "1px solid #e2e8f0", display: "flex", gap: "1.25rem", marginBottom: "0.9rem" }}>
@@ -337,9 +347,9 @@ export default function VehicleDetailPage() {
           {activeTab === "description" && (
             <div style={{ fontSize: "0.88rem", color: "#475569", lineHeight: 1.6 }}>
               <p style={{ margin: "0 0 0.65rem" }}>
-                Ride further with the <strong>{vehicle.name}</strong> ({vehicle.category}). Inspected before every handover and delivered with a complimentary sanitized helmet.
+                Vehicle details and rates are provided by the MotoRide fleet catalog.
               </p>
-              <p style={{ margin: 0 }}>{vehicle.fuelPolicy}</p>
+              {vehicle.fuelPolicy && <p style={{ margin: 0 }}>{vehicle.fuelPolicy}</p>}
             </div>
           )}
 
@@ -353,19 +363,26 @@ export default function VehicleDetailPage() {
                 color: "#334155",
               }}
             >
-              <div><strong>Fuel / Power:</strong> {vehicle.fuelType || "Petrol"}</div>
-              <div><strong>Transmission:</strong> {vehicle.transmission || "Automatic"}</div>
-              <div><strong>Engine / Range:</strong> {vehicle.engineOrRange || "110cc"}</div>
-              <div><strong>Braking / Highlight:</strong> {vehicle.mileageOrRange || vehicle.brakes || "ABS"}</div>
-              <div><strong>Km Allowance:</strong> {vehicle.kmLimitPerDay || 200} km/day (₹{vehicle.extraKmCharge || 4}/km extra)</div>
-              <div><strong>Deposit &amp; Grace:</strong> ₹{Number(summary?.securityDeposit ?? 1000).toLocaleString("en-IN")} • {vehicle.gracePeriodMinutes || 15} min grace</div>
+              {vehicle.fuelType && <div><strong>Fuel / Power:</strong> {vehicle.fuelType}</div>}
+              {vehicle.transmission && <div><strong>Transmission:</strong> {vehicle.transmission}</div>}
+              {vehicle.category && <div><strong>Category:</strong> {vehicle.category}</div>}
+              {Number(vehicle.kmLimitPerDay) > 0 && (
+                <div><strong>Km Allowance:</strong> {vehicle.kmLimitPerDay} km/day</div>
+              )}
+              {Number.isFinite(Number(vehicle.pricing?.lateFeePerHour)) && (
+                <div><strong>Late Fee:</strong> ₹{Number(vehicle.pricing.lateFeePerHour).toLocaleString("en-IN")} / hour</div>
+              )}
+              <div><strong>Security Deposit:</strong> ₹{Number(summary?.securityDeposit ?? 0).toLocaleString("en-IN")}</div>
             </div>
           )}
 
           {activeTab === "reviews" && (
             <div style={{ fontSize: "0.86rem", color: "#334155", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-              <div><strong>Aarav S. ★ 5.0</strong> — Clean scooter, smooth pickup, and great mileage!</div>
-              <div><strong>Priya N. ★ 4.8</strong> — Very comfortable bike with sanitized helmet included.</div>
+              {reviews.length > 0
+                ? reviews.map((review, index) => (
+                    <div key={review._id || index}>{review.comment || review.text}</div>
+                  ))
+                : <div>No customer reviews have been recorded for this vehicle.</div>}
             </div>
           )}
 
@@ -375,7 +392,7 @@ export default function VehicleDetailPage() {
               Select Rental Duration ({durationHours}h • Effective ₹{tierComparison.effectivePerHour}/hr)
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.45rem" }}>
-              {PRICING_SLABS.map((slab) => {
+              {STANDARD_PRICING_TIERS.map((slab) => {
                 const slabTotal = calculateBaseRental(vehicle, slab.hours);
                 const isActive = durationHours === slab.hours;
                 return (
@@ -427,11 +444,11 @@ export default function VehicleDetailPage() {
                   type="date"
                   min={todayDate}
                   value={pickupDate}
-                  onChange={(e) =>
-                    booking.setPickupDate?.(
-                      e.target.value ? clampNotPastDate(e.target.value, todayDate) : todayDate
-                    )
-                  }
+                  onChange={(e) => {
+                    const nextDate = e.target.value ? clampNotPastDate(e.target.value, todayDate) : todayDate;
+                    booking.setPickupDate?.(nextDate);
+                    booking.setPickupTime?.(clampNotPastTimeForDate(nextDate, pickupTime));
+                  }}
                   style={{ padding: "0.5rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
                 />
               </label>
@@ -441,8 +458,9 @@ export default function VehicleDetailPage() {
                   Pick Time
                   <input
                     type="time"
+                    min={pickupDate === todayDate ? getNowLocalTimeStr() : undefined}
                     value={pickupTime}
-                    onChange={(e) => booking.setPickupTime?.(e.target.value)}
+                    onChange={(e) => booking.setPickupTime?.(clampNotPastTimeForDate(pickupDate, e.target.value))}
                     style={{ padding: "0.5rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
                   />
                 </label>
@@ -454,7 +472,7 @@ export default function VehicleDetailPage() {
                     onChange={(e) => booking.setDurationHours?.(Number(e.target.value))}
                     style={{ padding: "0.5rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.86rem" }}
                   >
-                    {PRICING_SLABS.map((s) => (
+                    {STANDARD_PRICING_TIERS.map((s) => (
                       <option key={s.hours} value={s.hours}>
                         {s.hours} {s.hours === 1 ? "Hour" : "Hours"}
                       </option>

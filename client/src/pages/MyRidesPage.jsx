@@ -5,13 +5,15 @@
  * enforcement on End Ride (RID-05), grace period late fees (5.2), final bill & deposit
  * deductions (RID-06, BR-09), cancellation refund preview, and digital invoices.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
+import { API_ROOT } from "../utils/apiBase";
 import { calculateFinalRideBill } from "../utils/pricing";
 import { getTodayLocalDateStr } from "../utils/dateUtils";
 import ActiveRideTimer from "../components/ride/ActiveRideTimer";
+import BackendRideCard from "../components/ride/BackendRideCard";
 import HandoverChecklist from "../components/ride/HandoverChecklist";
 import InvoiceModal from "../components/ride/InvoiceModal";
 
@@ -23,9 +25,16 @@ const NOTIF_BADGE = {
   deposit: { bg: "#f3e8ff", color: "#6b21a8", tag: "NTF-05" },
 };
 
+const formatBookingDate = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Not available"
+    : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+};
+
 export default function MyRidesPage() {
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const {
     hubs,
     rides,
@@ -53,9 +62,83 @@ export default function MyRidesPage() {
   const [damageSimMap, setDamageSimMap] = useState({});
   const [rideFeedback, setRideFeedback] = useState({});
   const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const [backendBookingResult, setBackendBookingResult] = useState({
+    token: "",
+    bookings: null,
+    status: "loading",
+    message: "",
+  });
 
+  useEffect(() => {
+    if (!token) return undefined;
+
+    const controller = new AbortController();
+    fetch(`${API_ROOT}/bookings/my`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        let data;
+        try {
+          data = await response.json();
+        } catch {
+          throw new Error("The server returned an invalid booking response.");
+        }
+        if (!response.ok) {
+          throw new Error(data?.message || `Booking request failed (HTTP ${response.status})`);
+        }
+        if (!Array.isArray(data?.bookings)) {
+          throw new Error("The server response did not contain a bookings list.");
+        }
+        return data.bookings;
+      })
+      .then((bookings) => {
+        if (controller.signal.aborted) return;
+        setBackendBookingResult({ token, bookings, status: "ready", message: "" });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setBackendBookingResult({
+          token,
+          bookings: null,
+          status: "fallback",
+          message: `${error instanceof Error ? error.message : "Could not load backend bookings."} Showing demo rides instead.`,
+        });
+      });
+
+    return () => controller.abort();
+  }, [token]);
+
+  const hasBackendBookingResult = Boolean(token) && backendBookingResult.token === token;
+  const backendBookingStatus = !token
+    ? "fallback"
+    : hasBackendBookingResult
+    ? backendBookingResult.status
+    : "loading";
+  const backendBookings = hasBackendBookingResult ? backendBookingResult.bookings : null;
+  const backendBookingMessage = !token
+    ? "Sign in with your backend account to load saved bookings. Showing demo rides for now."
+    : hasBackendBookingResult
+    ? backendBookingResult.message
+    : "";
   const newBookingId = location.state?.newBookingId;
   const visibleNotifications = showAllAlerts ? notifications : notifications.slice(0, 3);
+  const usingBackendBookings = backendBookingStatus === "ready";
+  const bookingCount = usingBackendBookings ? backendBookings.length : rides.length;
+  const upcomingCount = usingBackendBookings
+    ? backendBookings.filter((booking) => ["confirmed", "active"].includes(booking.status)).length
+    : rides.filter((ride) => ride.status === "Confirmed" || ride.status === "Active").length;
+  const totalSpent = usingBackendBookings
+    ? backendBookings.reduce((sum, booking) => {
+        if (booking.payment?.status !== "paid") return sum;
+        return (
+          sum +
+          Number(booking.payment.rentalAmount || booking.rentalAmount || 0) +
+          Number(booking.payment.securityDeposit?.heldAmount || 0) -
+          Number(booking.payment.refundedAmount || 0)
+        );
+      }, 0)
+    : rides.reduce((sum, ride) => sum + (ride.totalPaid || 0), 0);
 
   const setFeedback = (rideId, type, text) => {
     setRideFeedback((prev) => ({ ...prev, [rideId]: { type, text } }));
@@ -245,7 +328,7 @@ export default function MyRidesPage() {
         >
           <div style={{ fontSize: "0.8rem", color: "#64748b", fontWeight: "600" }}>Total Bookings</div>
           <div style={{ fontSize: "1.55rem", fontWeight: "800", color: "#111827", marginTop: "0.25rem", fontVariantNumeric: "tabular-nums" }}>
-            {rides.length}
+            {bookingCount}
           </div>
         </div>
         <div
@@ -259,7 +342,7 @@ export default function MyRidesPage() {
         >
           <div style={{ fontSize: "0.8rem", color: "#64748b", fontWeight: "600" }}>Upcoming &amp; Active</div>
           <div style={{ fontSize: "1.55rem", fontWeight: "800", color: "#16A34A", marginTop: "0.25rem", fontVariantNumeric: "tabular-nums" }}>
-            {rides.filter((r) => r.status === "Confirmed" || r.status === "Active").length}
+            {upcomingCount}
           </div>
         </div>
         <div
@@ -273,7 +356,7 @@ export default function MyRidesPage() {
         >
           <div style={{ fontSize: "0.8rem", color: "#64748b", fontWeight: "600" }}>Total Spent</div>
           <div style={{ fontSize: "1.55rem", fontWeight: "800", color: "#111827", marginTop: "0.25rem", fontVariantNumeric: "tabular-nums" }}>
-            ₹{rides.reduce((sum, r) => sum + (r.totalPaid || 0), 0).toLocaleString("en-IN")}
+            ₹{totalSpent.toLocaleString("en-IN")}
           </div>
         </div>
       </div>
@@ -386,7 +469,50 @@ export default function MyRidesPage() {
         </div>
       )}
 
-      <div id="rides-list" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      {backendBookingStatus === "loading" && (
+        <p role="status" style={{ color: "#475569" }}>Loading your bookings and payment statuses...</p>
+      )}
+      {backendBookingStatus === "fallback" && backendBookingMessage && (
+        <p role="status" style={{ color: "#64748b", fontSize: "0.86rem" }}>{backendBookingMessage}</p>
+      )}
+      {usingBackendBookings && (
+        <div id="rides-list" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {backendBookings.length === 0 ? (
+            <p style={{ margin: 0, padding: "1.25rem", borderRadius: "10px", background: "#fff", color: "#64748b" }}>
+              No backend bookings yet. Choose a vehicle and complete checkout to see it here.
+            </p>
+          ) : (
+            backendBookings.map((booking) => (
+              <BackendRideCard
+                key={booking._id}
+                booking={booking}
+                token={token}
+                user={user}
+                onOpenInvoice={(targetBooking) => setActiveInvoiceRide(targetBooking)}
+                onBookingUpdated={(updatedBooking) => {
+                  setBackendBookingResult((prev) => ({
+                    ...prev,
+                    bookings: Array.isArray(prev.bookings)
+                      ? prev.bookings.map((item) =>
+                          item._id === updatedBooking._id ? updatedBooking : item
+                        )
+                      : prev.bookings,
+                  }));
+                }}
+              />
+            ))
+          )}
+        </div>
+      )}
+
+      <div
+        id={usingBackendBookings ? "demo-rides-list" : "rides-list"}
+        style={{
+          display: usingBackendBookings || backendBookingStatus === "loading" ? "none" : "flex",
+          flexDirection: "column",
+          gap: "1rem",
+        }}
+      >
         {rides.map((ride) => {
           const refundPreview = previewCancellationRefund(ride);
           const isKycVerified = user.kycStatus === "verified";

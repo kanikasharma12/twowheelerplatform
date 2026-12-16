@@ -1,0 +1,283 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const Booking = require("../models/Booking");
+const Payment = require("../models/Payment");
+const Vehicle = require("../models/Vehicle");
+const User = require("../models/User");
+const { protect, adminOnly } = require("../middleware/authMiddleware");
+
+const router = express.Router();
+
+const ALLOWED_BOOKING_STATUSES = [
+  "pending_payment",
+  "confirmed",
+  "active",
+  "completed",
+  "cancelled",
+];
+
+// Admin: Dashboard overview statistics
+router.get("/stats", protect, adminOnly, async (req, res) => {
+  try {
+    const [
+      totalVehicles,
+      availableVehicles,
+      totalBookings,
+      activeBookings,
+      confirmedBookings,
+      totalCustomers,
+      pendingKycUsers,
+      paidPayments,
+    ] = await Promise.all([
+      Vehicle.countDocuments({ status: { $ne: "retired" } }),
+      Vehicle.countDocuments({ status: "available" }),
+      Booking.countDocuments(),
+      Booking.countDocuments({ status: "active" }),
+      Booking.countDocuments({ status: "confirmed" }),
+      User.countDocuments({ role: "customer" }),
+      User.countDocuments({ role: "customer", kycStatus: "pending" }),
+      Payment.find({ status: "paid" }).select("rentalAmount refundedAmount").lean(),
+    ]);
+
+    const totalRevenue = paidPayments.reduce(
+      (sum, p) => sum + Math.max(0, Number(p.rentalAmount || 0) - Number(p.refundedAmount || 0)),
+      0
+    );
+
+    res.json({
+      success: true,
+      stats: {
+        totalVehicles,
+        availableVehicles,
+        totalBookings,
+        activeBookings,
+        confirmedBookings,
+        totalCustomers,
+        pendingKycUsers,
+        totalRevenue,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: List all bookings across all users with populated user, vehicle, and payment info
+router.get("/bookings", protect, adminOnly, async (req, res) => {
+  try {
+    const { status, search } = req.query;
+    const filter = {};
+
+    if (status && status !== "All") {
+      const normalizedStatus = String(status).trim().toLowerCase();
+      if (ALLOWED_BOOKING_STATUSES.includes(normalizedStatus)) {
+        filter.status = normalizedStatus;
+      }
+    }
+
+    const bookings = await Booking.find(filter)
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name brand registrationNumber hub category images pricing status")
+      .sort({ createdAt: -1 });
+
+    const bookingIds = bookings.map((b) => b._id);
+    const payments = await Payment.find({ bookingId: { $in: bookingIds } })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    const paymentsByBookingId = new Map(
+      payments.map((payment) => [String(payment.bookingId), payment])
+    );
+
+    let enriched = bookings.map((booking) => ({
+      ...booking.toObject(),
+      payment: paymentsByBookingId.get(String(booking._id)) || null,
+    }));
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      enriched = enriched.filter((b) => {
+        const idMatch = String(b._id).toLowerCase().includes(q);
+        const userMatch =
+          b.user?.name?.toLowerCase().includes(q) ||
+          b.user?.email?.toLowerCase().includes(q) ||
+          b.user?.phone?.toLowerCase().includes(q);
+        const vehicleMatch =
+          b.vehicle?.name?.toLowerCase().includes(q) ||
+          b.vehicle?.registrationNumber?.toLowerCase().includes(q);
+        const hubMatch = b.hub?.toLowerCase().includes(q);
+        return idMatch || userMatch || vehicleMatch || hubMatch;
+      });
+    }
+
+    res.json({ success: true, count: enriched.length, bookings: enriched });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Update booking status (Confirmed, Active, Completed, Cancelled)
+router.patch("/bookings/:id/status", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+
+    const normalizedStatus = String(req.body?.status || "").trim().toLowerCase();
+    if (!ALLOWED_BOOKING_STATUSES.includes(normalizedStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status. Allowed: ${ALLOWED_BOOKING_STATUSES.join(", ")}`,
+      });
+    }
+
+    const booking = await Booking.findByIdAndUpdate(
+      req.params.id,
+      { status: normalizedStatus },
+      { new: true, runValidators: true }
+    )
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name brand registrationNumber hub category images pricing status");
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    res.json({
+      success: true,
+      message: `Booking status updated to ${normalizedStatus}`,
+      booking: {
+        ...booking.toObject(),
+        payment: payment || null,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Approve or Reject a customer's ride extension request
+router.patch("/bookings/:id/extension", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+
+    const action = String(req.body?.action || "").trim().toLowerCase();
+    if (!["approved", "rejected"].includes(action)) {
+      return res.status(400).json({
+        success: false,
+        message: "Action must be 'approved' or 'rejected'",
+      });
+    }
+
+    const booking = await Booking.findById(req.params.id)
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name brand registrationNumber hub category images pricing status");
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+    if (!booking.extensionRequest || booking.extensionRequest.status !== "pending") {
+      return res.status(409).json({
+        success: false,
+        message: "No pending extension request on this booking",
+      });
+    }
+
+    booking.extensionRequest.status = action;
+    booking.extensionRequest.reviewedAt = new Date();
+
+    if (action === "approved" && booking.extensionRequest.requestedDropAt) {
+      booking.dropAt = booking.extensionRequest.requestedDropAt;
+      const extraCost = Number(booking.extensionRequest.extraCost || 0);
+      booking.rentalAmount = Number(booking.rentalAmount || 0) + extraCost;
+      booking.totalAmount = Number(booking.totalAmount || 0) + extraCost;
+    }
+
+    await booking.save();
+
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    res.json({
+      success: true,
+      message: `Extension request ${action}`,
+      booking: {
+        ...booking.toObject(),
+        payment: payment || null,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Update security deposit refund status (held / processing / refunded)
+router.patch("/bookings/:id/deposit-refund", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+
+    const status = String(req.body?.status || "").trim().toLowerCase();
+    if (!["held", "processing", "refunded"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Deposit refund status must be held, processing, or refunded",
+      });
+    }
+
+    const booking = await Booking.findById(req.params.id)
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name brand registrationNumber hub category images pricing status");
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    const refundAmount = Number(
+      req.body?.amount !== undefined ? req.body.amount : booking.securityDepositAmount || 0
+    );
+
+    booking.depositRefund = {
+      status,
+      amount: Number.isFinite(refundAmount) && refundAmount >= 0 ? refundAmount : 0,
+      updatedAt: new Date(),
+    };
+    await booking.save();
+
+    const payment = await Payment.findOne({ bookingId: booking._id });
+    if (payment) {
+      if (status === "refunded") {
+        payment.securityDeposit.status = "settled";
+        payment.securityDeposit.releasedAmount = booking.depositRefund.amount;
+      } else if (status === "held") {
+        payment.securityDeposit.status = "held";
+      }
+      await payment.save();
+    }
+
+    const leanPayment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    res.json({
+      success: true,
+      message: `Deposit refund status updated to ${status}`,
+      booking: {
+        ...booking.toObject(),
+        payment: leanPayment || null,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+module.exports = router;

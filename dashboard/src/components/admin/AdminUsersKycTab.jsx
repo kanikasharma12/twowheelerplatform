@@ -29,6 +29,7 @@ export default function AdminUsersKycTab() {
   const [kycFilter, setKycFilter] = useState("all");
   const [openMenuId, setOpenMenuId] = useState(null);
   const [reviewNotes, setReviewNotes] = useState({});
+  const [kycError, setKycError] = useState("");
 
   const incomingSelectedId = location.state?.selectedUserId;
   const effectiveSelectedId = incomingSelectedId || selectedUserId;
@@ -54,17 +55,23 @@ export default function AdminUsersKycTab() {
   const selectedRider =
     customerRecords.find((u) => u.userId === effectiveSelectedId) || customerRecords[0];
 
-  const handleDecision = (rider, nextStatus) => {
+  const handleDecision = async (rider, nextStatus) => {
+    setKycError("");
     const note =
       reviewNotes[rider.userId]?.trim() ||
       `KYC marked ${nextStatus.toUpperCase()} by ${activeRole.toUpperCase()}.`;
-    reviewUserKyc(rider.userId, nextStatus, note);
+    const result = await reviewUserKyc(rider.userId, nextStatus, note);
+    if (result && !result.ok) {
+      setKycError(result.error || "Failed to update KYC.");
+      return;
+    }
     addAuditLog(activeRole, `KYC_${nextStatus.toUpperCase()}`, rider.userId, `${rider.customerName}: ${note}`);
     setOpenMenuId(null);
   };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
+      {kycError && <div className="mra-error" role="alert">{kycError}</div>}
       {/* Registered Riders & KYC Queue */}
       <section className="mr-adm-panel" aria-label="Registered Riders and KYC Queue">
         <div className="mr-adm-table-head">

@@ -12,46 +12,39 @@ import "./AdminLoginPage.css";
 
 const PUBLIC_SITE_URL = import.meta.env.VITE_PUBLIC_SITE_URL || "http://localhost:5173";
 
-const ROLE_DEFAULT_EMAILS = {
-  admin: "admin@motoride.in",
-  fleet: "fleet@motoride.in",
-  support: "support@motoride.in",
-};
-
 export default function AdminLoginPage() {
   const { loginStaff } = useAuth();
   const navigate = useNavigate();
 
-  const [role, setRole] = useState("admin"); // "admin" | "fleet" | "support"
-  const [email, setEmail] = useState("admin@motoride.in");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [helpMessage, setHelpMessage] = useState("");
 
-  const handleRoleChange = (nextRole) => {
-    setRole(nextRole);
-    const currentIsDefault = Object.values(ROLE_DEFAULT_EMAILS).includes(email.trim());
-    if (!email.trim() || currentIsDefault) {
-      setEmail(ROLE_DEFAULT_EMAILS[nextRole] || "admin@motoride.in");
-    }
-  };
-
-  const handleStaffLogin = (e) => {
+  const handleStaffLogin = async (e) => {
     e.preventDefault();
     setHelpMessage("");
     if (!email.trim() || !email.includes("@")) {
-      setError("Please enter a valid MotoRide admin work email.");
+      setError("Please enter a valid MotoRide admin email.");
       return;
     }
-    if (!password.trim()) {
-      setError("Please enter your access code or password.");
+    if (!password) {
+      setError("Please enter your admin password.");
       return;
     }
     setError("");
-    loginStaff({ email: email.trim(), role, keepSignedIn });
-    navigate("/");
+    setIsSubmitting(true);
+    try {
+      await loginStaff({ email: email.trim(), password, keepSignedIn });
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Authentication failed.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -237,30 +230,6 @@ export default function AdminLoginPage() {
 
             <form className="mr-admin-form" onSubmit={handleStaffLogin}>
               <label className="mr-admin-field">
-                <span className="mr-admin-label">Select Access Role</span>
-                <div className="mr-admin-input-wrap">
-                  <span className="mr-admin-input-ico" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="4" width="18" height="16" rx="2" />
-                      <circle cx="9" cy="10" r="2" />
-                      <path d="M15 9h3" />
-                      <path d="M15 13h3" />
-                      <path d="M6.5 16a3.5 3.5 0 0 1 5 0" />
-                    </svg>
-                  </span>
-                  <select
-                    value={role}
-                    onChange={(e) => handleRoleChange(e.target.value)}
-                    className="mr-admin-select"
-                  >
-                    <option value="admin">Admin (All Hubs)</option>
-                    <option value="fleet">Fleet Manager (All Hubs)</option>
-                    <option value="support">Support Team (KYC &amp; Bookings)</option>
-                  </select>
-                </div>
-              </label>
-
-              <label className="mr-admin-field">
                 <span className="mr-admin-label">Admin Work Email</span>
                 <div className="mr-admin-input-wrap">
                   <span className="mr-admin-input-ico" aria-hidden="true">
@@ -273,9 +242,9 @@ export default function AdminLoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@motoride.in"
+                    placeholder="Enter admin email"
                     className="mr-admin-input"
-                    autoComplete="username"
+                    autoComplete="off"
                   />
                 </div>
               </label>
@@ -310,9 +279,9 @@ export default function AdminLoginPage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Enter password"
                     className="mr-admin-input has-toggle"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                   />
                   <button
                     type="button"
@@ -345,8 +314,8 @@ export default function AdminLoginPage() {
                 <span>Keep me signed in on this workstation</span>
               </label>
 
-              <button type="submit" className="mr-admin-submit-btn">
-                <span>Sign In to Admin Workspace</span>
+              <button type="submit" className="mr-admin-submit-btn" disabled={isSubmitting}>
+                <span>{isSubmitting ? "Signing In..." : "Sign In to Admin Workspace"}</span>
                 <span aria-hidden="true">→</span>
               </button>
             </form>

@@ -10,14 +10,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
-import { MOCK_VEHICLES } from "../data/mockVehicles";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
 import { handleVehicleImageError } from "../utils/imageFallback";
+import { isMongoObjectId } from "../utils/vehicleIds";
 import heroBannerImg from "../assets/hero-rider.jpg";
 import HomeExtraSections from "../components/home/HomeExtraSections";
 import "./HomePage.css";
-
-const FEATURED_RIDE_IDS = ["veh-107", "veh-108", "veh-101", "veh-109", "veh-110"];
 
 const HERO_TRUST_ITEMS = [
   {
@@ -56,28 +54,15 @@ const HERO_TRUST_ITEMS = [
   },
 ];
 
-function formatReviewCount(count) {
-  const num = Number(count || 0);
-  if (num >= 1000) {
-    return `${(num / 1000).toFixed(1).replace(/\.0$/, "")}k+`;
-  }
-  return `${num}+`;
-}
-
 export default function HomePage() {
   const navigate = useNavigate();
   const booking = useBooking() || {};
 
   const hubs =
     Array.isArray(booking.hubs) && booking.hubs.length > 0 ? booking.hubs : HUB_LOCATIONS;
-  const fleet =
-    Array.isArray(booking.vehicles) && booking.vehicles.length > 0
-      ? booking.vehicles
-      : MOCK_VEHICLES;
-
-  const featuredBikes = FEATURED_RIDE_IDS.map(
-    (id) => fleet.find((v) => v.id === id) || MOCK_VEHICLES.find((v) => v.id === id)
-  ).filter(Boolean);
+  const featuredBikes = (Array.isArray(booking.vehicles) ? booking.vehicles : [])
+    .filter((vehicle) => isMongoObjectId(vehicle?._id) && vehicle.available && !vehicle.retired)
+    .slice(0, 5);
 
   const todayDate = getTodayLocalDateStr();
   const [hubId, setHubId] = useState("");
@@ -108,6 +93,7 @@ export default function HomePage() {
   };
 
   const handleSelectRide = (vehicle) => {
+    if (!isMongoObjectId(vehicle?._id)) return;
     booking.setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       booking.setSelectedHubId?.(vehicle.hubId);
@@ -246,7 +232,13 @@ export default function HomePage() {
           </div>
 
           <div className="mr-rides-grid">
-            {featuredBikes.map((vehicle) => (
+            {featuredBikes.length === 0 ? (
+              <p className="mr-sec-sub" role={booking.vehicleCatalogStatus === "loading" ? "status" : "alert"}>
+                {booking.vehicleCatalogStatus === "loading"
+                  ? "Loading available backend vehicles..."
+                  : booking.vehicleCatalogError || "No available backend vehicles are currently listed."}
+              </p>
+            ) : featuredBikes.map((vehicle) => (
               <article
                 key={vehicle.id}
                 className="mr-ride-card"
@@ -264,11 +256,13 @@ export default function HomePage() {
 
                 <div className="mr-ride-body">
                   <h3>{vehicle.name}</h3>
-                  <p className="mr-ride-rating">
-                    <span className="mr-gold" aria-hidden="true">★</span>{" "}
-                    <strong>{vehicle.rating}</strong>{" "}
-                    <span>({formatReviewCount(vehicle.reviewsCount)})</span>
-                  </p>
+                  {Number.isFinite(Number(vehicle.rating)) && Number(vehicle.reviewsCount) > 0 && (
+                    <p className="mr-ride-rating">
+                      <span className="mr-gold" aria-hidden="true">★</span>{" "}
+                      <strong>{vehicle.rating}</strong>{" "}
+                      <span>({Number(vehicle.reviewsCount).toLocaleString("en-IN")} reviews)</span>
+                    </p>
+                  )}
 
                   <div className="mr-ride-foot">
                     <p className="mr-ride-price">

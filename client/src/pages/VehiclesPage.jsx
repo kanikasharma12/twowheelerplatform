@@ -7,10 +7,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBooking } from "../context/BookingContext";
-import { PRICING_SLABS } from "../data/mockVehicles";
-import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
-import { calculateBaseRental } from "../utils/pricing";
+import { clampNotPastDate, clampNotPastTimeForDate, getNowLocalTimeStr, getTodayLocalDateStr } from "../utils/dateUtils";
+import { calculateBaseRental, STANDARD_PRICING_TIERS } from "../utils/pricing";
 import { handleVehicleImageError } from "../utils/imageFallback";
+import { isMongoObjectId } from "../utils/vehicleIds";
 import HubMapView from "../components/vehicles/HubMapView";
 import "./VehiclesPage.css";
 
@@ -51,6 +51,8 @@ export default function VehiclesPage() {
     detectUserLocation,
     clearUserLocation,
     vehicles,
+    vehicleCatalogStatus,
+    vehicleCatalogError,
     setSelectedVehicle,
     selectedCategory,
     setSelectedCategory,
@@ -128,7 +130,7 @@ export default function VehiclesPage() {
     const allowedHubIds = new Set(filteredHubs.map((h) => h.id));
 
     const list = vehicles.filter((v) => {
-      if (v.retired) return false;
+      if (!isMongoObjectId(v?._id) || v.retired) return false;
 
       const typeMatch =
         selectedTypes.length > 0
@@ -164,7 +166,7 @@ export default function VehiclesPage() {
     if (sortBy === "price-desc") {
       return [...list].sort((a, b) => (b.dailyRate ?? 299) - (a.dailyRate ?? 299));
     }
-    return [...list].sort((a, b) => (b.rating ?? 4.5) - (a.rating ?? 4.5));
+    return [...list];
   }, [
     vehicles,
     filteredHubs,
@@ -181,6 +183,7 @@ export default function VehiclesPage() {
   ]);
 
   const handleViewDetails = (vehicle) => {
+    if (!isMongoObjectId(vehicle?._id)) return;
     setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       setSelectedHubId?.(vehicle.hubId);
@@ -189,7 +192,7 @@ export default function VehiclesPage() {
   };
 
   const handleQuickCheckout = (vehicle, isAvailable) => {
-    if (!isAvailable) return;
+    if (!isAvailable || !isMongoObjectId(vehicle?._id)) return;
     setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       setSelectedHubId?.(vehicle.hubId);
@@ -216,6 +219,23 @@ export default function VehiclesPage() {
             />
           </div>
         </div>
+
+        {vehicleCatalogStatus === "fallback" && (
+          <div
+            role="alert"
+            style={{
+              margin: "1rem 0",
+              padding: "0.85rem 1rem",
+              border: "1px solid #fde68a",
+              borderRadius: "10px",
+              background: "#fffbeb",
+              color: "#92400e",
+              fontSize: "0.86rem",
+            }}
+          >
+            {vehicleCatalogError}
+          </div>
+        )}
 
         {/* Main 2-Column Discovery Layout */}
         <div className="vehicles-layout">
@@ -356,7 +376,9 @@ export default function VehiclesPage() {
                   value={clampNotPastDate(pickupDate) || getTodayLocalDateStr()}
                   onChange={(e) => {
                     const today = getTodayLocalDateStr();
-                    setPickupDate(e.target.value ? clampNotPastDate(e.target.value, today) : today);
+                    const nextDate = e.target.value ? clampNotPastDate(e.target.value, today) : today;
+                    setPickupDate(nextDate);
+                    setPickupTime(clampNotPastTimeForDate(nextDate, pickupTime));
                   }}
                   className="vehicles-control"
                 />
@@ -367,8 +389,9 @@ export default function VehiclesPage() {
                   Time
                   <input
                     type="time"
+                    min={pickupDate === getTodayLocalDateStr() ? getNowLocalTimeStr() : undefined}
                     value={pickupTime}
-                    onChange={(e) => setPickupTime(e.target.value)}
+                    onChange={(e) => setPickupTime(clampNotPastTimeForDate(pickupDate, e.target.value))}
                     className="vehicles-control"
                   />
                 </label>
@@ -380,7 +403,7 @@ export default function VehiclesPage() {
                     onChange={(e) => setDurationHours(Number(e.target.value))}
                     className="vehicles-control"
                   >
-                    {PRICING_SLABS.map((s) => (
+                    {STANDARD_PRICING_TIERS.map((s) => (
                       <option key={s.hours} value={s.hours}>
                         {s.hours}h
                       </option>
@@ -467,7 +490,11 @@ export default function VehiclesPage() {
               </div>
             ) : filteredVehicles.length === 0 ? (
               <div className="vehicles-empty-state">
-                No bikes or scooters match the active filters. Try clearing filters or increasing Max Distance.
+                {vehicleCatalogStatus === "loading"
+                  ? "Loading vehicles from the backend..."
+                  : vehicleCatalogStatus === "empty" || vehicleCatalogStatus === "fallback"
+                  ? vehicleCatalogError
+                  : "No bikes or scooters match the active filters. Try clearing filters or increasing Max Distance."}
               </div>
             ) : (
               <div className="vehicles-grid">
@@ -483,6 +510,23 @@ export default function VehiclesPage() {
                     durationHours
                   );
                   const liked = !!favourites[vehicle.id];
+                  const specTags = [...new Set(
+                    (vehicle.specTags || [
+                      vehicle.transmission,
+                      vehicle.category,
+                      vehicle.fuelType,
+                    ]).filter(Boolean)
+                  )];
+                  const reviewSummary =
+                    Number.isFinite(Number(vehicle.rating)) && Number(vehicle.reviewsCount) > 0
+                      ? `★ ${vehicle.rating} (${Number(vehicle.reviewsCount).toLocaleString("en-IN")} reviews) • `
+                      : "";
+                  const inclusionDetails = [
+                    ...(Array.isArray(vehicle.includedPerks) ? vehicle.includedPerks : []),
+                    Number(vehicle.kmLimitPerDay) > 0
+                      ? `${Number(vehicle.kmLimitPerDay)} km/day limit`
+                      : "",
+                  ].filter(Boolean).join(" • ");
 
                   return (
                     <article
@@ -513,16 +557,15 @@ export default function VehiclesPage() {
                       <div className="vehicles-card-body">
                         <div>
                           <div className="vehicles-card-kicker">
-                            {vehicle.specLine || `${vehicle.engineOrRange || "110cc"} • ${vehicle.transmission || "Automatic"} • ${vehicle.fuelType}`}
+                            {vehicle.specLine ||
+                              [vehicle.engineOrRange, vehicle.transmission, vehicle.fuelType]
+                                .filter(Boolean)
+                                .join(" • ")}
                           </div>
                           <h2 className="vehicles-card-title">{vehicle.name}</h2>
 
                           <div className="vehicles-spec-tags">
-                            {(vehicle.specTags || [
-                              vehicle.engineOrRange || "110cc",
-                              vehicle.transmission || "Automatic",
-                              vehicle.category,
-                            ]).map((tag) => (
+                            {specTags.map((tag) => (
                               <span key={tag} className="vehicles-spec-tag">
                                 {tag}
                               </span>
@@ -535,13 +578,13 @@ export default function VehiclesPage() {
                           </p>
 
                           <p className="vehicles-card-hub">
-                            ★ {vehicle.rating} ({Number(vehicle.reviewsCount || 0).toLocaleString("en-IN")} reviews) •{" "}
+                            {reviewSummary}
                             {displayHub?.name || vehicle.hubName}
                           </p>
 
-                          <p className="vehicles-inclusions">
-                            ✓ {vehicle.inclusions || "1 Free Helmet • 200 km/day limit • Well-Serviced"}
-                          </p>
+                          {inclusionDetails && (
+                            <p className="vehicles-inclusions">✓ {inclusionDetails}</p>
+                          )}
 
                           {!availability.available && (
                             <span className="vehicles-status-badge is-blocked">

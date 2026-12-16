@@ -21,6 +21,8 @@ import BookingCheckoutPage from "./pages/BookingCheckoutPage";
 import MyRidesPage from "./pages/MyRidesPage";
 import AccountKycPage from "./pages/AccountKycPage";
 import CustomerLoginPage from "./pages/CustomerLoginPage";
+import AdminLoginPage from "./pages/admin/AdminLoginPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -50,7 +52,21 @@ function CustomerRoute({ children }) {
   return children;
 }
 
+function AdminRoute({ children }) {
+  const { isAdminLoggedIn } = useAuth();
+  const location = useLocation();
+
+  if (!isAdminLoggedIn) {
+    return <Navigate to="/admin/login" state={{ from: location }} replace />;
+  }
+
+  return children;
+}
+
 function AppShell() {
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith("/admin");
+
   return (
     <div
       style={{
@@ -63,7 +79,7 @@ function AppShell() {
       }}
     >
       <ScrollToHash />
-      <Navbar />
+      {!isAdminRoute && <Navbar />}
       <main style={{ flex: 1, width: "100%" }}>
         <Routes>
           {/* Public Pages */}
@@ -79,6 +95,17 @@ function AppShell() {
 
           {/* Customer Auth Route */}
           <Route path="/login" element={<CustomerLoginPage />} />
+
+          {/* Admin Auth & Dashboard Routes */}
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute>
+                <AdminDashboardPage />
+              </AdminRoute>
+            }
+          />
 
           {/* Protected Customer Pages */}
           <Route
@@ -109,7 +136,7 @@ function AppShell() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <Footer />
+      {!isAdminRoute && <Footer />}
     </div>
   );
 }

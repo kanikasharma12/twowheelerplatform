@@ -15,6 +15,7 @@ export default function AdminPricingTab() {
   const { vehicles, updateVehiclePricing } = useBooking();
   const [drafts, setDrafts] = useState({});
   const [savedVehicleId, setSavedVehicleId] = useState("");
+  const [error, setError] = useState("");
   const actorRole = staffUser?.role || "admin";
 
   const getDraft = (vehicle) => drafts[vehicle.id] || {
@@ -32,8 +33,13 @@ export default function AdminPricingTab() {
     }));
   };
 
-  const savePricing = (vehicle) => {
-    updateVehiclePricing(vehicle.id, getDraft(vehicle), actorRole);
+  const savePricing = async (vehicle) => {
+    setError("");
+    const result = await updateVehiclePricing(vehicle.id, getDraft(vehicle), actorRole);
+    if (!result?.ok) {
+      setError(result?.error || "Failed to save pricing.");
+      return;
+    }
     setSavedVehicleId(vehicle.id);
     window.setTimeout(() => setSavedVehicleId(""), 1800);
   };
@@ -46,6 +52,7 @@ export default function AdminPricingTab() {
           <p className="mr-adm-table-sub">Set hourly and daily rates, late return fees, grace periods, and refundable deposits.</p>
         </div>
       </div>
+      {error && <p className="mra-error" role="alert">{error}</p>}
       <div className="mra-pricing-grid">
         {vehicles.filter((vehicle) => !vehicle.retired).map((vehicle) => {
           const draft = getDraft(vehicle);
