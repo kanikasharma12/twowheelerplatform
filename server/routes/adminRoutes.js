@@ -1,9 +1,11 @@
 const express = require("express");
 const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
 const Booking = require("../models/Booking");
 const Payment = require("../models/Payment");
 const Vehicle = require("../models/Vehicle");
 const User = require("../models/User");
+const Settings = require("../models/Settings");
 const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -275,6 +277,87 @@ router.patch("/bookings/:id/deposit-refund", protect, adminOnly, async (req, res
         payment: leanPayment || null,
       },
     });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Get platform settings
+router.get("/settings", protect, adminOnly, async (req, res) => {
+  try {
+    let settings = await Settings.findOne({ key: "platform" });
+    if (!settings) {
+      settings = await Settings.create({ key: "platform" });
+    }
+    res.json({ success: true, settings });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Update platform settings
+router.put("/settings", protect, adminOnly, async (req, res) => {
+  try {
+    const allowedFields = [
+      "brandName",
+      "tagline",
+      "primaryHubCity",
+      "defaultHourlyRate",
+      "defaultDailyRate",
+      "defaultSecurityDeposit",
+      "defaultLateFeePerHour",
+      "gracePeriodMinutes",
+      "gstPercentage",
+      "supportEmail",
+      "supportPhone",
+      "operatingHours",
+      "requireKycBeforeRide",
+      "allowInstantBooking",
+      "maintenanceNotice",
+    ];
+    const updates = {};
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    const settings = await Settings.findOneAndUpdate(
+      { key: "platform" },
+      { $set: { key: "platform", ...updates } },
+      { new: true, upsert: true, runValidators: true }
+    );
+
+    res.json({ success: true, message: "Settings saved", settings });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Change current admin password
+router.put("/account/password", protect, adminOnly, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+      return res.status(400).json({ success: false, message: "Current and new password are required" });
+    }
+    if (newPassword.trim().length < 6) {
+      return res.status(400).json({ success: false, message: "New password must be at least 6 characters" });
+    }
+
+    const adminUser = await User.findById(req.user._id);
+    if (!adminUser) {
+      return res.status(404).json({ success: false, message: "Admin user not found" });
+    }
+    const isMatch = await bcrypt.compare(currentPassword, adminUser.password);
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: "Current password is incorrect" });
+    }
+
+    adminUser.password = await bcrypt.hash(newPassword.trim(), 10);
+    await adminUser.save();
+
+    res.json({ success: true, message: "Admin password updated successfully" });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

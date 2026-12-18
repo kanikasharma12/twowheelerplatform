@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
 import { getTodayLocalDateStr } from "../../utils/dateUtils";
@@ -40,6 +40,17 @@ export default function AdminBookingManagementTab() {
   const [historyId, setHistoryId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!historyId) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setHistoryId("");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [historyId]);
 
   const filteredRides = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -230,13 +241,74 @@ export default function AdminBookingManagementTab() {
           const ride = rides.find((item) => item.id === historyId);
           const history = ride?.bookingHistory || [];
           return (
-            <div className="mra-inline-form">
-              <h3>Booking history · {historyId}</h3>
-              {history.length === 0 ? <p className="mr-adm-table-sub">No booking changes have been recorded.</p> : (
-                <ol className="mra-history-list">
-                  {history.slice().reverse().map((entry) => <li key={entry.id}><strong>{entry.action}</strong> · {entry.createdAt}<div>{entry.details}</div><div>Reason: {entry.reason}</div>{entry.adjustmentAmount ? <div>Adjustment: ₹{entry.adjustmentAmount}</div> : null}</li>)}
-                </ol>
-              )}
+            <div
+              className="mr-adm-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Booking history for ${historyId}`}
+              onClick={() => setHistoryId("")}
+            >
+              <div
+                className="mr-adm-modal"
+                style={{
+                  maxWidth: "560px",
+                  width: "100%",
+                  maxHeight: "85vh",
+                  display: "flex",
+                  flexDirection: "column",
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mr-adm-modal-head">
+                  <div>
+                    <h3 style={{ margin: 0 }}>Booking History · {historyId}</h3>
+                    {ride && (
+                      <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                        {ride.customerName || ride.customerEmail || "Rider"} · {ride.vehicle?.name || "Vehicle"}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryId("")}
+                    className="mr-adm-modal-close"
+                    aria-label="Close history modal"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}>
+                  {history.length === 0 ? (
+                    <p className="mr-adm-table-sub" style={{ margin: 0 }}>
+                      No booking changes have been recorded.
+                    </p>
+                  ) : (
+                    <ol className="mra-history-list" style={{ margin: 0 }}>
+                      {history.slice().reverse().map((entry) => (
+                        <li key={entry.id}>
+                          <strong>{entry.action}</strong> · {entry.createdAt}
+                          <div>{entry.details}</div>
+                          <div>Reason: {entry.reason}</div>
+                          {entry.adjustmentAmount ? (
+                            <div>Adjustment: ₹{entry.adjustmentAmount}</div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+
+                <div className="mr-adm-modal-foot">
+                  <button
+                    type="button"
+                    className="mr-adm-btn-secondary"
+                    onClick={() => setHistoryId("")}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
             </div>
           );
         })()}
