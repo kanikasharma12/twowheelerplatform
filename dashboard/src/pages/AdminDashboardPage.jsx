@@ -32,7 +32,10 @@ import {
 } from "../utils/adminCustomerUtils";
 import "./AdminDashboardPage.css";
 
-const PUBLIC_SITE_URL = import.meta.env.VITE_PUBLIC_SITE_URL || "http://localhost:5173";
+const PUBLIC_SITE_URL =
+  import.meta.env.VITE_PUBLIC_SITE_URL ||
+  import.meta.env.VITE_CLIENT_URL ||
+  (import.meta.env.DEV ? "http://localhost:5173" : "https://twowheelerplatformwp.vercel.app");
 
 const ALL_TABS = [
   {
@@ -359,7 +362,12 @@ export default function AdminDashboardPage() {
             Logout
           </button>
 
-          <a href={PUBLIC_SITE_URL} className="mr-adm-public-link">
+          <a
+            href={PUBLIC_SITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mr-adm-public-link"
+          >
             ← View Public Site
           </a>
         </div>
