@@ -242,7 +242,7 @@ export default function BookingCheckoutPage() {
         prefill: {
           name: riderName || user.name || "",
           email: riderEmail || user.email || "",
-          contact: riderPhone || user.phone || "",
+          contact: String(riderPhone || user.phone || "").replace(/[^\d+]/g, ""),
         },
         handler: async (rzpResponse) => {
           try {
