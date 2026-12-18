@@ -20,21 +20,23 @@ export default function AdminCouponManagementTab() {
   const [form, setForm] = useState(EMPTY_COUPON);
   const [editingCode, setEditingCode] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const actorRole = staffUser?.role || "admin";
 
   useEffect(() => {
-    if (!modalOpen) return undefined;
+    if (!modalOpen && !deleteTarget) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         setModalOpen(false);
         setEditingCode("");
+        setDeleteTarget(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalOpen]);
+  }, [modalOpen, deleteTarget]);
 
   const openCreateModal = () => {
     setEditingCode("");
@@ -86,11 +88,12 @@ export default function AdminCouponManagementTab() {
     setModalOpen(false);
   };
 
-  const removeCoupon = (coupon) => {
-    if (!window.confirm(`Delete coupon ${coupon.code}?`)) return;
-    const result = deleteCoupon(coupon.code, actorRole);
+  const confirmDeleteCoupon = () => {
+    if (!deleteTarget) return;
+    const result = deleteCoupon(deleteTarget.code, actorRole);
     if (!result.ok) setError(result.error);
-    else setMessage(`Coupon ${coupon.code} deleted.`);
+    else setMessage(`Coupon ${deleteTarget.code} deleted.`);
+    setDeleteTarget(null);
   };
 
   return (
@@ -158,7 +161,7 @@ export default function AdminCouponManagementTab() {
                         <button
                           type="button"
                           className="mra-btn-danger"
-                          onClick={() => removeCoupon(coupon)}
+                          onClick={() => setDeleteTarget(coupon)}
                         >
                           Delete
                         </button>
@@ -338,6 +341,52 @@ export default function AdminCouponManagementTab() {
                 style={{ width: "100%" }}
               >
                 {editingCode ? "Save Coupon Changes" : "Create Coupon"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Delete coupon ${deleteTarget.code}`}
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{ maxWidth: "460px", width: "100%", display: "flex", flexDirection: "column" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head">
+              <div>
+                <h3 style={{ margin: 0 }}>Delete Coupon</h3>
+                <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                  {deleteTarget.code}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="mr-adm-modal-close"
+                aria-label="Close delete coupon modal"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="mr-adm-table-sub" style={{ margin: "0.85rem 0" }}>
+              Are you sure you want to delete coupon <strong>{deleteTarget.code}</strong>?
+            </p>
+
+            <div className="mr-adm-modal-foot">
+              <button type="button" className="mr-adm-btn-secondary" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="mra-btn-danger" onClick={confirmDeleteCoupon}>
+                Confirm Delete
               </button>
             </div>
           </div>

@@ -40,6 +40,7 @@ export default function AdminSettingsTab() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -47,6 +48,17 @@ export default function AdminSettingsTab() {
   });
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordFeedback, setPasswordFeedback] = useState({ type: "", text: "" });
+
+  useEffect(() => {
+    if (!passwordModalOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setPasswordModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [passwordModalOpen]);
 
   useEffect(() => {
     if (!staffToken) return undefined;
@@ -427,7 +439,7 @@ export default function AdminSettingsTab() {
 
       {/* 4. Admin Account & Security */}
       <section className="mr-adm-panel">
-        <div className="mra-panel-heading">
+        <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
           <div>
             <h2 className="mr-adm-panel-title">Admin Account &amp; Security</h2>
             <p className="mr-adm-table-sub">
@@ -435,64 +447,131 @@ export default function AdminSettingsTab() {
               <strong style={{ textTransform: "uppercase" }}>{staffUser?.role || "ADMIN"}</strong>
             </p>
           </div>
+          <button
+            type="button"
+            className="mr-adm-btn-primary"
+            onClick={() => {
+              setPasswordFeedback({ type: "", text: "" });
+              setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+              setPasswordModalOpen(true);
+            }}
+          >
+            Change Password
+          </button>
         </div>
-
-        <form className="mra-form" onSubmit={handlePasswordChange}>
-          <div className="mra-form-grid">
-            <label className="mra-field">
-              <span>Current Password</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={passwordForm.currentPassword}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))
-                }
-                placeholder="Enter current password"
-              />
-            </label>
-            <label className="mra-field">
-              <span>New Password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={passwordForm.newPassword}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))
-                }
-                placeholder="Minimum 6 characters"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Confirm New Password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={passwordForm.confirmPassword}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))
-                }
-                placeholder="Re-enter new password"
-              />
-            </label>
-          </div>
-
-          {passwordFeedback.text && (
-            <p
-              className={passwordFeedback.type === "error" ? "mra-error" : "mra-success"}
-              role="status"
-            >
-              {passwordFeedback.text}
-            </p>
-          )}
-
-          <div className="mra-actions">
-            <button type="submit" className="mr-adm-btn-primary" disabled={passwordSaving}>
-              {passwordSaving ? "Updating..." : "Update Admin Password"}
-            </button>
-          </div>
-        </form>
+        {passwordFeedback.type === "success" && !passwordModalOpen && (
+          <p className="mra-success" role="status" style={{ marginTop: "0.75rem" }}>
+            {passwordFeedback.text}
+          </p>
+        )}
       </section>
+
+      {/* Change Password Modal */}
+      {passwordModalOpen && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Change admin password"
+          onClick={() => setPasswordModalOpen(false)}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{ maxWidth: "460px", width: "100%", display: "flex", flexDirection: "column" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head">
+              <div>
+                <h3 style={{ margin: 0 }}>Change Admin Password</h3>
+                <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                  {staffUser?.email || "admin@motoride.in"}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(false)}
+                className="mr-adm-modal-close"
+                aria-label="Close change password modal"
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              id="change-password-modal-form"
+              onSubmit={handlePasswordChange}
+              style={{ display: "flex", flexDirection: "column", gap: "0.75rem", margin: "0.75rem 0" }}
+            >
+              {passwordFeedback.text && (
+                <p
+                  className={passwordFeedback.type === "error" ? "mra-error" : "mra-success"}
+                  role="status"
+                  style={{ margin: 0 }}
+                >
+                  {passwordFeedback.text}
+                </p>
+              )}
+              <label className="mra-field">
+                <span>Current Password</span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={passwordForm.currentPassword}
+                  onChange={(e) =>
+                    setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))
+                  }
+                  placeholder="Enter current password"
+                />
+              </label>
+              <label className="mra-field">
+                <span>New Password</span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  value={passwordForm.newPassword}
+                  onChange={(e) =>
+                    setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))
+                  }
+                  placeholder="Minimum 6 characters"
+                />
+              </label>
+              <label className="mra-field">
+                <span>Confirm Password</span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) =>
+                    setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))
+                  }
+                  placeholder="Re-enter new password"
+                />
+              </label>
+            </form>
+
+            <div className="mr-adm-modal-foot">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                onClick={() => setPasswordModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="change-password-modal-form"
+                className="mr-adm-btn-primary"
+                disabled={passwordSaving}
+              >
+                {passwordSaving ? "Updating..." : "Update Password"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
