@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
 
@@ -21,6 +21,7 @@ const EMPTY_VEHICLE = {
   dailyRate: 499,
   securityDeposit: 1000,
   imageUrl: "",
+  fuelPolicy: "",
   documents: {},
   photos: [],
 };
@@ -82,27 +83,42 @@ export default function AdminVehiclesTab() {
   const { staffUser } = useAuth();
   const { hubs, vehicles, vehiclesLoading, addVehicle, updateVehicle, setVehicleStatus, deleteVehicle } = useBooking();
   const actorRole = staffUser?.role || "admin";
-  const [newVehicle, setNewVehicle] = useState({
+
+  const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formDraft, setFormDraft] = useState({
     ...EMPTY_VEHICLE,
     hubId: hubs[0]?.id || "HUB-01",
   });
-  const [editingId, setEditingId] = useState(null);
-  const [editDraft, setEditDraft] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [uploadError, setUploadError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  const updateAsset = async (target, key, fileOrFiles) => {
+  useEffect(() => {
+    if (!vehicleModalOpen && !deleteTarget) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setVehicleModalOpen(false);
+        setEditingId(null);
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [vehicleModalOpen, deleteTarget]);
+
+  const updateAsset = async (key, fileOrFiles) => {
     setUploadError("");
     try {
       if (key === "photos") {
         const photos = await Promise.all(fileOrFiles.map(readFile));
-        target((current) => ({ ...current, photos: [...(current.photos || []), ...photos] }));
+        setFormDraft((current) => ({ ...current, photos: [...(current.photos || []), ...photos] }));
         return;
       }
       if (!fileOrFiles) return;
       const document = await readFile(fileOrFiles);
-      target((current) => ({
+      setFormDraft((current) => ({
         ...current,
         documents: { ...(current.documents || {}), [key]: document },
       }));
@@ -111,30 +127,19 @@ export default function AdminVehiclesTab() {
     }
   };
 
-  const handleAddVehicle = async (event) => {
-    event.preventDefault();
+  const openAddModal = () => {
     setUploadError("");
     setActionMessage("");
-    if (!newVehicle.name.trim()) {
-      setUploadError("Vehicle name is required.");
-      return;
-    }
-    setIsSaving(true);
-    const result = await addVehicle(newVehicle, actorRole);
-    setIsSaving(false);
-    if (!result?.ok) {
-      setUploadError(result?.error || "Could not add vehicle.");
-      return;
-    }
-    setActionMessage("Vehicle created successfully.");
-    setNewVehicle({ ...EMPTY_VEHICLE, hubId: hubs[0]?.id || "HUB-01" });
+    setEditingId(null);
+    setFormDraft({ ...EMPTY_VEHICLE, hubId: hubs[0]?.id || "HUB-01" });
+    setVehicleModalOpen(true);
   };
 
-  const beginEdit = (vehicle) => {
+  const openEditModal = (vehicle) => {
     setUploadError("");
     setActionMessage("");
     setEditingId(vehicle.id);
-    setEditDraft({
+    setFormDraft({
       name: vehicle.name,
       brand: vehicle.brand || "",
       registrationNumber: vehicle.registrationNumber || "",
@@ -150,21 +155,36 @@ export default function AdminVehiclesTab() {
       documents: vehicle.documents || {},
       photos: vehicle.photos || [],
     });
+    setVehicleModalOpen(true);
   };
 
-  const saveEdit = async (vehicleId) => {
+  const closeVehicleModal = () => {
+    setVehicleModalOpen(false);
+    setEditingId(null);
+  };
+
+  const handleSaveVehicle = async (event) => {
+    event.preventDefault();
     setUploadError("");
     setActionMessage("");
-    setIsSaving(true);
-    const result = await updateVehicle(vehicleId, editDraft, actorRole);
-    setIsSaving(false);
-    if (!result?.ok) {
-      setUploadError(result?.error || "Could not update vehicle.");
+    if (!formDraft.name.trim()) {
+      setUploadError("Vehicle name is required.");
       return;
     }
-    setActionMessage("Vehicle updated successfully.");
-    setEditingId(null);
-    setEditDraft(null);
+
+    setIsSaving(true);
+    const result = editingId
+      ? await updateVehicle(editingId, formDraft, actorRole)
+      : await addVehicle(formDraft, actorRole);
+    setIsSaving(false);
+
+    if (!result?.ok) {
+      setUploadError(result?.error || "Could not save vehicle.");
+      return;
+    }
+
+    setActionMessage(editingId ? "Vehicle updated successfully." : "Vehicle created successfully.");
+    closeVehicleModal();
   };
 
   const retireVehicle = async (vehicle) => {
@@ -176,162 +196,43 @@ export default function AdminVehiclesTab() {
       else setActionMessage("Vehicle restored successfully.");
       return;
     }
-    if (window.confirm(`Retire ${vehicle.name} from the fleet?`)) {
-      const res = await setVehicleStatus(vehicle.id, "Retired", actorRole);
-      if (!res?.ok) setUploadError(res?.error || "Could not retire vehicle.");
-      else setActionMessage("Vehicle retired successfully.");
-    }
+    const res = await setVehicleStatus(vehicle.id, "Retired", actorRole);
+    if (!res?.ok) setUploadError(res?.error || "Could not retire vehicle.");
+    else setActionMessage("Vehicle retired successfully.");
   };
 
-  const handleDeleteVehicle = async (vehicle) => {
+  const confirmDeleteVehicle = async () => {
+    if (!deleteTarget) return;
     setUploadError("");
     setActionMessage("");
-    if (!window.confirm(`Permanently delete ${vehicle.name} (${vehicle.registrationNumber || "this vehicle"})?`)) {
-      return;
-    }
-    const res = await deleteVehicle(vehicle.id, actorRole);
+    setIsSaving(true);
+    const res = await deleteVehicle(deleteTarget.id, actorRole);
+    setIsSaving(false);
     if (!res?.ok) {
       setUploadError(res?.error || "Could not delete vehicle.");
-    } else {
-      setActionMessage("Vehicle deleted successfully.");
+      setDeleteTarget(null);
+      return;
     }
+    setActionMessage("Vehicle deleted successfully.");
+    setDeleteTarget(null);
   };
-
-  const renderFormFields = (form, setForm, prefix) => (
-    <>
-      <div className="mra-form-grid">
-        <label className="mra-field">
-          <span>Vehicle name</span>
-          <input
-            required
-            value={form.name}
-            onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-            placeholder="e.g. Honda Activa 6G"
-          />
-        </label>
-        <label className="mra-field">
-          <span>Brand</span>
-          <input
-            value={form.brand || ""}
-            onChange={(event) => setForm((current) => ({ ...current, brand: event.target.value }))}
-            placeholder="e.g. Honda"
-          />
-        </label>
-        <label className="mra-field">
-          <span>Registration No.</span>
-          <input
-            value={form.registrationNumber || ""}
-            onChange={(event) => setForm((current) => ({ ...current, registrationNumber: event.target.value }))}
-            placeholder="e.g. CH01MR0201"
-          />
-        </label>
-        <label className="mra-field">
-          <span>Category</span>
-          <select
-            value={form.category}
-            onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
-          >
-            {VEHICLE_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-        </label>
-        <label className="mra-field">
-          <span>Hourly rate (₹)</span>
-          <input
-            type="number"
-            min={20}
-            value={form.hourlyRate ?? 49}
-            onChange={(event) => setForm((current) => ({ ...current, hourlyRate: Number(event.target.value) }))}
-          />
-        </label>
-        <label className="mra-field">
-          <span>Daily rate (₹)</span>
-          <input
-            type="number"
-            min={100}
-            value={form.dailyRate ?? 499}
-            onChange={(event) => setForm((current) => ({ ...current, dailyRate: Number(event.target.value) }))}
-          />
-        </label>
-        <label className="mra-field">
-          <span>Security deposit (₹)</span>
-          <input
-            type="number"
-            min={0}
-            value={form.securityDeposit ?? 1000}
-            onChange={(event) => setForm((current) => ({ ...current, securityDeposit: Number(event.target.value) }))}
-          />
-        </label>
-        <label className="mra-field">
-          <span>Image URL</span>
-          <input
-            value={form.imageUrl || ""}
-            onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))}
-            placeholder="https://..."
-          />
-        </label>
-        <label className="mra-field">
-          <span>Fuel type</span>
-          <select
-            value={form.fuelType}
-            onChange={(event) => setForm((current) => ({ ...current, fuelType: event.target.value }))}
-          >
-            <option>Petrol</option>
-            <option>Electric</option>
-          </select>
-        </label>
-        <label className="mra-field">
-          <span>Transmission</span>
-          <select
-            value={form.transmission}
-            onChange={(event) => setForm((current) => ({ ...current, transmission: event.target.value }))}
-          >
-            <option>Automatic</option>
-            <option>Manual</option>
-          </select>
-        </label>
-        <label className="mra-field">
-          <span>Pickup hub</span>
-          <select
-            value={form.hubId}
-            onChange={(event) => setForm((current) => ({ ...current, hubId: event.target.value }))}
-          >
-            {hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}
-          </select>
-        </label>
-      </div>
-      <AssetFields
-        value={form}
-        idPrefix={prefix}
-        onChange={(key, files) => updateAsset(setForm, key, files)}
-      />
-    </>
-  );
 
   return (
     <div className="mra-stack">
       <section className="mr-adm-panel">
-        <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px" }}>
+        <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
           <div>
-            <h2 className="mr-adm-panel-title">Add a vehicle</h2>
-            <p className="mr-adm-table-sub">Add fleet details and attach registration, insurance, PUC, and vehicle photos.</p>
+            <h2 className="mr-adm-panel-title">Fleet Inventory ({vehicles.length})</h2>
+            <p className="mr-adm-table-sub">
+              Add new two-wheelers, edit specifications, manage documents, or retire vehicles from the catalog.
+            </p>
           </div>
-          <button
-            type="submit"
-            form="add-vehicle-form"
-            className="mr-adm-btn-primary"
-            disabled={isSaving}
-            style={{ width: "auto", flexShrink: 0 }}
-          >
-            {isSaving ? "Saving..." : "Add vehicle"}
+          <button type="button" className="mr-adm-btn-primary" onClick={openAddModal}>
+            + Add Vehicle
           </button>
         </div>
-        <form id="add-vehicle-form" className="mra-form" onSubmit={handleAddVehicle}>
-          {renderFormFields(newVehicle, setNewVehicle, "new-vehicle")}
-          {actionMessage && <p className="mra-success" role="status">{actionMessage}</p>}
-          {uploadError && <p className="mra-error" role="alert">{uploadError}</p>}
-        </form>
+        {actionMessage && <p className="mra-success" role="status" style={{ marginTop: "0.75rem" }}>{actionMessage}</p>}
+        {uploadError && !vehicleModalOpen && <p className="mra-error" role="alert" style={{ marginTop: "0.75rem" }}>{uploadError}</p>}
       </section>
 
       <section className="mra-vehicle-grid" aria-label="Vehicle inventory">
@@ -347,66 +248,296 @@ export default function AdminVehiclesTab() {
                 alt={vehicle.name}
               />
             ) : null}
-            {editingId === vehicle.id && editDraft ? (
-              <div className="mra-form">
-                {renderFormFields(editDraft, setEditDraft, `edit-${vehicle.id}`)}
-                <label className="mra-field">
-                  <span>Fuel policy</span>
-                  <textarea
-                    value={editDraft.fuelPolicy}
-                    onChange={(event) => setEditDraft((current) => ({ ...current, fuelPolicy: event.target.value }))}
-                    rows={2}
-                  />
-                </label>
-                <div className="mra-actions">
-                  <button type="button" className="mr-adm-btn-primary" onClick={() => saveEdit(vehicle.id)}>Save changes</button>
-                  <button type="button" className="mr-adm-btn-secondary" onClick={() => { setEditingId(null); setEditDraft(null); }}>Cancel</button>
-                </div>
+            <div className="mra-panel-heading">
+              <div>
+                <h2 className="mr-adm-panel-title">{vehicle.name}</h2>
+                <p className="mr-adm-table-sub">
+                  {vehicle.registrationNumber || "Unregistered"} · {vehicle.category} · {vehicle.fuelType} · {vehicle.hubName}
+                </p>
               </div>
-            ) : (
-              <>
-                <div className="mra-panel-heading">
-                  <div>
-                    <h2 className="mr-adm-panel-title">{vehicle.name}</h2>
-                    <p className="mr-adm-table-sub">{vehicle.registrationNumber || "Unregistered"} · {vehicle.category} · {vehicle.fuelType} · {vehicle.hubName}</p>
-                  </div>
-                  <span className={`mr-adm-pill ${vehicle.retired ? "is-slate" : vehicle.maintenance ? "is-amber" : "is-green"}`}>
-                    {vehicle.retired ? "Retired" : vehicle.maintenance ? "Maintenance" : vehicle.available ? "Available" : "Booked"}
-                  </span>
+              <span className={`mr-adm-pill ${vehicle.retired ? "is-slate" : vehicle.maintenance ? "is-amber" : "is-green"}`}>
+                {vehicle.retired ? "Retired" : vehicle.maintenance ? "Maintenance" : vehicle.available ? "Available" : "Booked"}
+              </span>
+            </div>
+            <div className="mra-doc-list">
+              {DOCUMENT_TYPES.map(([key, label]) => (
+                <div className="mra-doc-row" key={key}>
+                  <span>{label}</span>
+                  {vehicle.documents?.[key] ? (
+                    <a href={vehicle.documents[key].dataUrl} target="_blank" rel="noreferrer">
+                      {vehicle.documents[key].name}
+                    </a>
+                  ) : (
+                    <span className="mra-muted">Not uploaded</span>
+                  )}
                 </div>
-                <div className="mra-doc-list">
-                  {DOCUMENT_TYPES.map(([key, label]) => (
-                    <div className="mra-doc-row" key={key}>
-                      <span>{label}</span>
-                      {vehicle.documents?.[key] ? (
-                        <a href={vehicle.documents[key].dataUrl} target="_blank" rel="noreferrer">
-                          {vehicle.documents[key].name}
-                        </a>
-                      ) : <span className="mra-muted">Not uploaded</span>}
-                    </div>
-                  ))}
-                </div>
-                {vehicle.photos?.length > 0 && (
-                  <div className="mra-photo-strip">
-                    {vehicle.photos.map((photo, index) => (
-                      <img src={photo.dataUrl} alt={`${vehicle.name} photo ${index + 1}`} key={`${photo.name}-${index}`} />
-                    ))}
-                  </div>
-                )}
-                <div className="mra-actions">
-                  <button type="button" className="mr-adm-btn-secondary" onClick={() => beginEdit(vehicle)}>Edit vehicle</button>
-                  <button type="button" className={vehicle.retired ? "mr-adm-btn-secondary" : "mra-btn-danger"} onClick={() => retireVehicle(vehicle)}>
-                    {vehicle.retired ? "Restore vehicle" : "Retire vehicle"}
-                  </button>
-                  <button type="button" className="mra-btn-danger" onClick={() => handleDeleteVehicle(vehicle)}>
-                    Delete
-                  </button>
-                </div>
-              </>
+              ))}
+            </div>
+            {vehicle.photos?.length > 0 && (
+              <div className="mra-photo-strip">
+                {vehicle.photos.map((photo, index) => (
+                  <img src={photo.dataUrl} alt={`${vehicle.name} photo ${index + 1}`} key={`${photo.name}-${index}`} />
+                ))}
+              </div>
             )}
+            <div className="mra-actions">
+              <button type="button" className="mr-adm-btn-secondary" onClick={() => openEditModal(vehicle)}>
+                Edit vehicle
+              </button>
+              <button
+                type="button"
+                className={vehicle.retired ? "mr-adm-btn-secondary" : "mra-btn-danger"}
+                onClick={() => retireVehicle(vehicle)}
+              >
+                {vehicle.retired ? "Restore vehicle" : "Retire vehicle"}
+              </button>
+              <button type="button" className="mra-btn-danger" onClick={() => setDeleteTarget(vehicle)}>
+                Delete
+              </button>
+            </div>
           </article>
         ))}
       </section>
+
+      {/* Add / Edit Vehicle Modal */}
+      {vehicleModalOpen && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId ? "Edit vehicle" : "Add vehicle"}
+          onClick={closeVehicleModal}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{
+              maxWidth: "680px",
+              width: "100%",
+              maxHeight: "88vh",
+              display: "flex",
+              flexDirection: "column",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head">
+              <div>
+                <h3 style={{ margin: 0 }}>{editingId ? "Edit Vehicle" : "Add Vehicle"}</h3>
+                <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                  Configure fleet details, pricing defaults, documents, and photos.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeVehicleModal}
+                className="mr-adm-modal-close"
+                aria-label="Close vehicle modal"
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              id="vehicle-modal-form"
+              onSubmit={handleSaveVehicle}
+              style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}
+            >
+              {uploadError && <p className="mra-error" role="alert" style={{ marginBottom: "0.75rem" }}>{uploadError}</p>}
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Vehicle name</span>
+                  <input
+                    required
+                    value={formDraft.name}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, name: event.target.value }))}
+                    placeholder="e.g. Honda Activa 6G"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Brand</span>
+                  <input
+                    value={formDraft.brand || ""}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, brand: event.target.value }))}
+                    placeholder="e.g. Honda"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Registration No.</span>
+                  <input
+                    value={formDraft.registrationNumber || ""}
+                    onChange={(event) =>
+                      setFormDraft((current) => ({ ...current, registrationNumber: event.target.value }))
+                    }
+                    placeholder="e.g. CH01MR0201"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Category</span>
+                  <select
+                    value={formDraft.category}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, category: event.target.value }))}
+                  >
+                    {VEHICLE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Hourly rate (₹)</span>
+                  <input
+                    type="number"
+                    min={20}
+                    value={formDraft.hourlyRate ?? 49}
+                    onChange={(event) =>
+                      setFormDraft((current) => ({ ...current, hourlyRate: Number(event.target.value) }))
+                    }
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Daily rate (₹)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    value={formDraft.dailyRate ?? 499}
+                    onChange={(event) =>
+                      setFormDraft((current) => ({ ...current, dailyRate: Number(event.target.value) }))
+                    }
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Security deposit (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formDraft.securityDeposit ?? 1000}
+                    onChange={(event) =>
+                      setFormDraft((current) => ({ ...current, securityDeposit: Number(event.target.value) }))
+                    }
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Image URL</span>
+                  <input
+                    value={formDraft.imageUrl || ""}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, imageUrl: event.target.value }))}
+                    placeholder="https://..."
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Fuel type</span>
+                  <select
+                    value={formDraft.fuelType}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, fuelType: event.target.value }))}
+                  >
+                    <option>Petrol</option>
+                    <option>Electric</option>
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Transmission</span>
+                  <select
+                    value={formDraft.transmission}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, transmission: event.target.value }))}
+                  >
+                    <option>Automatic</option>
+                    <option>Manual</option>
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Pickup hub</span>
+                  <select
+                    value={formDraft.hubId}
+                    onChange={(event) => setFormDraft((current) => ({ ...current, hubId: event.target.value }))}
+                  >
+                    {hubs.map((hub) => (
+                      <option key={hub.id} value={hub.id}>{hub.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {editingId && (
+                  <label className="mra-field">
+                    <span>Fuel policy</span>
+                    <input
+                      value={formDraft.fuelPolicy || ""}
+                      onChange={(event) =>
+                        setFormDraft((current) => ({ ...current, fuelPolicy: event.target.value }))
+                      }
+                      placeholder="Return with same fuel/charge level"
+                    />
+                  </label>
+                )}
+              </div>
+              <div style={{ marginTop: "0.75rem" }}>
+                <AssetFields
+                  value={formDraft}
+                  idPrefix={editingId ? `edit-${editingId}` : "new-vehicle"}
+                  onChange={updateAsset}
+                />
+              </div>
+            </form>
+
+            <div className="mr-adm-modal-foot">
+              <button type="button" className="mr-adm-btn-secondary" onClick={closeVehicleModal}>
+                Cancel
+              </button>
+              <button type="submit" form="vehicle-modal-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                {isSaving ? "Saving..." : editingId ? "Save Changes" : "Add Vehicle"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Vehicle Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Delete ${deleteTarget.name}`}
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{
+              maxWidth: "460px",
+              width: "100%",
+              display: "flex",
+              flexDirection: "column",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head">
+              <div>
+                <h3 style={{ margin: 0 }}>Delete Vehicle</h3>
+                <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                  {deleteTarget.name} {deleteTarget.registrationNumber ? `· ${deleteTarget.registrationNumber}` : ""}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="mr-adm-modal-close"
+                aria-label="Close delete confirmation"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="mr-adm-table-sub" style={{ margin: "0.85rem 0" }}>
+              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong> from MongoDB? If this vehicle has existing bookings, use Retire instead.
+            </p>
+
+            <div className="mr-adm-modal-foot">
+              <button type="button" className="mr-adm-btn-secondary" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="mra-btn-danger" disabled={isSaving} onClick={confirmDeleteVehicle}>
+                {isSaving ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -23,7 +23,7 @@ export default function AdminUsersKycTab() {
   const navigate = useNavigate();
 
   const [selectedUserId, setSelectedUserId] = useState(
-    () => location.state?.selectedUserId || users[0]?.id || "USR-101"
+    () => location.state?.selectedUserId || ""
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
@@ -40,6 +40,20 @@ export default function AdminUsersKycTab() {
     return () => window.removeEventListener("click", closeMenu);
   }, []);
 
+  useEffect(() => {
+    if (!effectiveSelectedId) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setSelectedUserId("");
+        if (incomingSelectedId) {
+          navigate("/users", { replace: true });
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [effectiveSelectedId, incomingSelectedId, navigate]);
+
   const activeRole = staffUser?.role || "admin";
 
   const customerRecords = useMemo(
@@ -52,8 +66,16 @@ export default function AdminUsersKycTab() {
     [customerRecords, searchQuery, kycFilter]
   );
 
-  const selectedRider =
-    customerRecords.find((u) => u.userId === effectiveSelectedId) || customerRecords[0];
+  const selectedRider = effectiveSelectedId
+    ? customerRecords.find((u) => u.userId === effectiveSelectedId) || null
+    : null;
+
+  const closeRiderModal = () => {
+    setSelectedUserId("");
+    if (incomingSelectedId) {
+      navigate("/users", { replace: true });
+    }
+  };
 
   const handleDecision = async (rider, nextStatus) => {
     setKycError("");
@@ -288,183 +310,219 @@ export default function AdminUsersKycTab() {
         </div>
       </section>
 
-      {/* Selected Rider DL/ID Inspection Panel */}
+      {/* Selected Rider DL/ID Inspection Modal */}
       {selectedRider && (
-        <section className="mr-adm-panel" aria-label="Selected rider KYC inspection">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.95rem" }}>
-            <div className="mr-adm-cust-cell">
-              <span
-                className="mr-adm-cust-avatar"
-                style={{
-                  backgroundColor: getAvatarTone(selectedRider.customerName).bg,
-                  color: getAvatarTone(selectedRider.customerName).color,
-                  border: `1px solid ${getAvatarTone(selectedRider.customerName).border}`,
-                }}
-                aria-hidden="true"
-              >
-                {getInitials(selectedRider.customerName)}
-              </span>
-              <div>
-                <h2 className="mr-adm-panel-title">
-                  {selectedRider.customerName} ({selectedRider.userId})
-                </h2>
-                <p className="mr-adm-table-sub">
-                  {selectedRider.email} • {selectedRider.phone}
-                </p>
-              </div>
-            </div>
-
-            <span className={`mr-adm-pill ${getKycMeta(selectedRider.kycStatusKey).pillClass}`}>
-              {getKycMeta(selectedRider.kycStatusKey).label}
-            </span>
-          </div>
-
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`KYC and details for ${selectedRider.customerName}`}
+          onClick={closeRiderModal}
+        >
           <div
+            className="mr-adm-modal"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-              gap: "0.75rem",
-              padding: "0.9rem",
-              borderRadius: "10px",
-              backgroundColor: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              fontSize: "0.82rem",
-              color: "#334155",
-              marginBottom: "0.9rem",
+              maxWidth: "640px",
+              width: "100%",
+              maxHeight: "88vh",
+              display: "flex",
+              flexDirection: "column",
             }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <div style={{ color: "#64748b", fontSize: "0.73rem" }}>Driving Licence &amp; Expiry</div>
-              <div className="mr-adm-dl-no">{selectedRider.drivingLicenceNo}</div>
-              <div className="mr-adm-dl-expiry-row">
-                <span>Exp: {getLicenseExpiryMeta(selectedRider.licenseExpiry).formatted}</span>
-                {getLicenseExpiryMeta(selectedRider.licenseExpiry).badgeText && (
-                  <span
-                    className={`mr-adm-exp-warn ${
-                      getLicenseExpiryMeta(selectedRider.licenseExpiry).status === "expired"
-                        ? "is-expired"
-                        : "is-expiring"
-                    }`}
-                  >
-                    ⚠ {getLicenseExpiryMeta(selectedRider.licenseExpiry).badgeText}
-                  </span>
-                )}
+            <div className="mr-adm-modal-head">
+              <div className="mr-adm-cust-cell">
+                <span
+                  className="mr-adm-cust-avatar"
+                  style={{
+                    backgroundColor: getAvatarTone(selectedRider.customerName).bg,
+                    color: getAvatarTone(selectedRider.customerName).color,
+                    border: `1px solid ${getAvatarTone(selectedRider.customerName).border}`,
+                  }}
+                  aria-hidden="true"
+                >
+                  {getInitials(selectedRider.customerName)}
+                </span>
+                <div>
+                  <h3 style={{ margin: 0 }}>
+                    {selectedRider.customerName}
+                  </h3>
+                  <div className="mr-adm-cust-phone" style={{ marginTop: "0.15rem" }}>
+                    {selectedRider.email} • {selectedRider.phone}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span className={`mr-adm-pill ${getKycMeta(selectedRider.kycStatusKey).pillClass}`}>
+                  {getKycMeta(selectedRider.kycStatusKey).label}
+                </span>
+                <button
+                  type="button"
+                  onClick={closeRiderModal}
+                  className="mr-adm-modal-close"
+                  aria-label="Close user details modal"
+                >
+                  ×
+                </button>
               </div>
             </div>
-            <div>
-              <div style={{ color: "#64748b", fontSize: "0.73rem" }}>KYC Route / Masked ID</div>
-              <strong>{selectedRider.kycMethod}</strong>
-              {selectedRider.maskedIdNo ? ` (${selectedRider.maskedIdNo})` : ""}
-            </div>
-            <div>
-              <div style={{ color: "#64748b", fontSize: "0.73rem" }}>DL Front / Back Files</div>
-              <strong>
-                {selectedRider.dlFrontFile || "dl-front.jpg"} / {selectedRider.dlBackFile || "dl-back.jpg"}
-              </strong>
-            </div>
-            <div>
-              <div style={{ color: "#64748b", fontSize: "0.73rem" }}>Assigned Bike &amp; Emergency</div>
-              <strong>
-                {selectedRider.assignedVehicle} ({selectedRider.bookingId})
-              </strong>
-              <div style={{ fontSize: "0.74rem", color: "#64748b" }}>
-                SOS: {selectedRider.emergencyContactName} ({selectedRider.emergencyContactPhone})
+
+            <div style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                  gap: "0.75rem",
+                  padding: "0.9rem",
+                  borderRadius: "10px",
+                  backgroundColor: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  fontSize: "0.82rem",
+                  color: "#334155",
+                  marginBottom: "0.9rem",
+                }}
+              >
+                <div>
+                  <div style={{ color: "#64748b", fontSize: "0.73rem" }}>Driving Licence &amp; Expiry</div>
+                  <div className="mr-adm-dl-no">{selectedRider.drivingLicenceNo || "Not submitted"}</div>
+                  <div className="mr-adm-dl-expiry-row">
+                    <span>Exp: {getLicenseExpiryMeta(selectedRider.licenseExpiry).formatted}</span>
+                    {getLicenseExpiryMeta(selectedRider.licenseExpiry).badgeText && (
+                      <span
+                        className={`mr-adm-exp-warn ${
+                          getLicenseExpiryMeta(selectedRider.licenseExpiry).status === "expired"
+                            ? "is-expired"
+                            : "is-expiring"
+                        }`}
+                      >
+                        ⚠ {getLicenseExpiryMeta(selectedRider.licenseExpiry).badgeText}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ color: "#64748b", fontSize: "0.73rem" }}>KYC Route / Masked ID</div>
+                  <strong>{selectedRider.kycMethod}</strong>
+                  {selectedRider.maskedIdNo ? ` (${selectedRider.maskedIdNo})` : ""}
+                </div>
+                <div>
+                  <div style={{ color: "#64748b", fontSize: "0.73rem" }}>DL Front / Back Files</div>
+                  <strong>
+                    {selectedRider.dlFrontFile || "Not uploaded"} / {selectedRider.dlBackFile || "Not uploaded"}
+                  </strong>
+                </div>
+                <div>
+                  <div style={{ color: "#64748b", fontSize: "0.73rem" }}>Assigned Bike &amp; Emergency</div>
+                  <strong>
+                    {selectedRider.assignedVehicle} ({selectedRider.bookingId})
+                  </strong>
+                  <div style={{ fontSize: "0.74rem", color: "#64748b" }}>
+                    SOS: {selectedRider.emergencyContactName || "—"} ({selectedRider.emergencyContactPhone || "—"})
+                  </div>
+                </div>
+              </div>
+
+              {selectedRider.kycStatusKey === "verified" && (
+                <div
+                  style={{
+                    padding: "0.65rem 0.85rem",
+                    borderRadius: "8px",
+                    backgroundColor: "#f0fdf4",
+                    border: "1px solid #bbf7d0",
+                    color: "#166534",
+                    fontSize: "0.8rem",
+                    marginBottom: "0.75rem",
+                  }}
+                >
+                  One-time KYC is already Verified for this rider. Re-approval is locked unless the account is blocked or rejected.
+                </div>
+              )}
+
+              {selectedRider.kycNote && (
+                <div style={{ fontSize: "0.8rem", color: "#475569", marginBottom: "0.75rem" }}>
+                  <strong>Last Note:</strong> {selectedRider.kycNote}
+                </div>
+              )}
+
+              <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.82rem", color: "#334155", marginBottom: "0.85rem" }}>
+                Review / Rejection / Block Reason
+                <input
+                  type="text"
+                  value={reviewNotes[selectedRider.userId] || ""}
+                  onChange={(e) =>
+                    setReviewNotes((p) => ({ ...p, [selectedRider.userId]: e.target.value }))
+                  }
+                  placeholder="e.g. DL verified against DigiLocker or Blurry DL back photo"
+                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
+                />
+              </label>
+
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  disabled={selectedRider.kycStatusKey === "verified"}
+                  onClick={() => handleDecision(selectedRider, "verified")}
+                  style={{
+                    padding: "0.48rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: selectedRider.kycStatusKey === "verified" ? "#94a3b8" : "#16A34A",
+                    color: "#ffffff",
+                    fontWeight: "600",
+                    cursor: selectedRider.kycStatusKey === "verified" ? "not-allowed" : "pointer",
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  {selectedRider.kycStatusKey === "verified" ? "KYC Verified" : "Approve KYC"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDecision(selectedRider, "rejected")}
+                  style={{
+                    padding: "0.48rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "1px solid #fecaca",
+                    backgroundColor: "#fff5f5",
+                    color: "#b91c1c",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  Reject KYC
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDecision(
+                      selectedRider,
+                      selectedRider.kycStatusKey === "blocked" ? "pending" : "blocked"
+                    )
+                  }
+                  style={{
+                    padding: "0.48rem 0.9rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: selectedRider.kycStatusKey === "blocked" ? "#475569" : "#0f172a",
+                    color: "#ffffff",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  {selectedRider.kycStatusKey === "blocked" ? "Unblock User" : "Block User"}
+                </button>
               </div>
             </div>
-          </div>
 
-          {selectedRider.kycStatusKey === "verified" && (
-            <div
-              style={{
-                padding: "0.65rem 0.85rem",
-                borderRadius: "8px",
-                backgroundColor: "#f0fdf4",
-                border: "1px solid #bbf7d0",
-                color: "#166534",
-                fontSize: "0.8rem",
-                marginBottom: "0.75rem",
-              }}
-            >
-              One-time KYC is already Verified for this rider. Re-approval is locked unless the account is blocked or rejected.
+            <div className="mr-adm-modal-foot">
+              <button type="button" className="mr-adm-btn-secondary" onClick={closeRiderModal}>
+                Close
+              </button>
             </div>
-          )}
-
-          {selectedRider.kycNote && (
-            <div style={{ fontSize: "0.8rem", color: "#475569", marginBottom: "0.75rem" }}>
-              <strong>Last Note:</strong> {selectedRider.kycNote}
-            </div>
-          )}
-
-          <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.82rem", color: "#334155", marginBottom: "0.85rem" }}>
-            Review / Rejection / Block Reason
-            <input
-              type="text"
-              value={reviewNotes[selectedRider.userId] || ""}
-              onChange={(e) =>
-                setReviewNotes((p) => ({ ...p, [selectedRider.userId]: e.target.value }))
-              }
-              placeholder="e.g. DL verified against DigiLocker or Blurry DL back photo"
-              style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
-            />
-          </label>
-
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              disabled={selectedRider.kycStatusKey === "verified"}
-              onClick={() => handleDecision(selectedRider, "verified")}
-              style={{
-                padding: "0.48rem 0.9rem",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor: selectedRider.kycStatusKey === "verified" ? "#94a3b8" : "#16A34A",
-                color: "#ffffff",
-                fontWeight: "600",
-                cursor: selectedRider.kycStatusKey === "verified" ? "not-allowed" : "pointer",
-                fontSize: "0.82rem",
-              }}
-            >
-              {selectedRider.kycStatusKey === "verified" ? "KYC Verified" : "Approve KYC"}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDecision(selectedRider, "rejected")}
-              style={{
-                padding: "0.48rem 0.9rem",
-                borderRadius: "8px",
-                border: "1px solid #fecaca",
-                backgroundColor: "#fff5f5",
-                color: "#b91c1c",
-                fontWeight: "600",
-                cursor: "pointer",
-                fontSize: "0.82rem",
-              }}
-            >
-              Reject KYC
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleDecision(
-                  selectedRider,
-                  selectedRider.kycStatusKey === "blocked" ? "pending" : "blocked"
-                )
-              }
-              style={{
-                padding: "0.48rem 0.9rem",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor: selectedRider.kycStatusKey === "blocked" ? "#475569" : "#0f172a",
-                color: "#ffffff",
-                fontWeight: "600",
-                cursor: "pointer",
-                fontSize: "0.82rem",
-              }}
-            >
-              {selectedRider.kycStatusKey === "blocked" ? "Unblock User" : "Block User"}
-            </button>
           </div>
-        </section>
+        </div>
       )}
     </div>
   );
