@@ -345,7 +345,9 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
+  white-space: nowrap;
   box-shadow: 0 6px 14px rgba(22, 163, 74, 0.22);
   transition: background-color 0.15s ease;
 }
@@ -356,7 +358,7 @@
 
 .mr-adm-btn-secondary {
   height: 38px;
-  padding: 0 0.95rem;
+  padding: 0 1rem;
   border-radius: 9px;
   border: 1px solid #cbd5e1;
   background-color: #ffffff;
@@ -365,6 +367,11 @@
   font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  white-space: nowrap;
   transition: border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -1328,8 +1335,8 @@
   }
 
 .mra-btn-danger {
-    min-height: 38px;
-    padding: 0 0.95rem;
+    height: 38px;
+    padding: 0 1rem;
     border: 1px solid #fecaca;
     border-radius: 9px;
     background: #fff5f5;
@@ -1337,6 +1344,10 @@
     font-size: 0.83rem;
     font-weight: 600;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
   }
 
 .mra-pricing-grid,

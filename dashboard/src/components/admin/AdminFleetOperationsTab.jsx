@@ -38,6 +38,7 @@ function InspectionCard({ ride, type, inspection, onSave }) {
       <button
         type="button"
         className="mr-adm-btn-primary"
+        style={{ width: "100%", marginTop: "auto" }}
         onClick={() => onSave({ condition, notes, completedAt: new Date().toISOString() })}
       >
         Save {isHandover ? "handover" : "return"} inspection

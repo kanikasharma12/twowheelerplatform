@@ -385,28 +385,30 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="mr-adm-topbar-actions">
-            <div className="mr-adm-date-wrap">
-              <span className="mr-adm-date-ico" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-              </span>
-              <select
-                aria-label="Date range"
-                value={dateWindow}
-                onChange={(e) => setDateWindow(e.target.value)}
-                className="mr-adm-date-select"
-              >
-                <option value="today">Today (09 Dec)</option>
-                <option value="7d">Last 7 Days</option>
-                <option value="30d">Last 30 Days</option>
-              </select>
-            </div>
+            {(effectiveTab === "overview" || effectiveTab === "reports") && (
+              <div className="mr-adm-date-wrap">
+                <span className="mr-adm-date-ico" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                </span>
+                <select
+                  aria-label="Date range"
+                  value={dateWindow}
+                  onChange={(e) => setDateWindow(e.target.value)}
+                  className="mr-adm-date-select"
+                >
+                  <option value="today">Today (09 Dec)</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                </select>
+              </div>
+            )}
 
-            {(isAdmin || activeRole === "fleet") && (
+            {effectiveTab === "overview" && (isAdmin || activeRole === "fleet") && (
               <button
                 type="button"
                 onClick={() => handleSelectTab("vehicles")}
@@ -416,7 +418,7 @@ export default function AdminDashboardPage() {
               </button>
             )}
 
-            {(isAdmin || activeRole === "support") && (
+            {effectiveTab === "overview" && (isAdmin || activeRole === "support") && (
               <button
                 type="button"
                 onClick={() => handleSelectTab("bookings")}

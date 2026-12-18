@@ -301,7 +301,7 @@ export default function AdminSupportTab() {
               </div>
 
               {selectedTicket.status !== "Resolved" && (
-                <form className="mra-form" onSubmit={sendReply}>
+                <form id="support-reply-form" className="mra-form" onSubmit={sendReply}>
                   <label className="mra-field">
                     <span>Admin reply</span>
                     <textarea
@@ -312,9 +312,6 @@ export default function AdminSupportTab() {
                       placeholder="Write a response for the customer"
                     />
                   </label>
-                  <div className="mra-actions">
-                    <button type="submit" className="mr-adm-btn-primary">Send Reply</button>
-                  </div>
                 </form>
               )}
             </div>
@@ -323,6 +320,11 @@ export default function AdminSupportTab() {
               <button type="button" className="mr-adm-btn-secondary" onClick={() => setSelectedId("")}>
                 Close
               </button>
+              {selectedTicket.status !== "Resolved" && (
+                <button type="submit" form="support-reply-form" className="mr-adm-btn-primary">
+                  Send Reply
+                </button>
+              )}
             </div>
           </div>
         </div>
