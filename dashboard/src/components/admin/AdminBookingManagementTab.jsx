@@ -42,15 +42,17 @@ export default function AdminBookingManagementTab() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!historyId) return undefined;
+    if (!historyId && !editingId && !cancelId) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         setHistoryId("");
+        setEditingId("");
+        setCancelId("");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [historyId]);
+  }, [historyId, editingId, cancelId]);
 
   const filteredRides = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -91,7 +93,8 @@ export default function AdminBookingManagementTab() {
 
   const cancelBooking = async (event) => {
     event.preventDefault();
-    const result = await adminCancelBooking(cancelId, cancelReason, staffUser?.role || "admin");
+    const reasonToUse = cancelReason.trim() || "Cancelled by admin";
+    const result = await adminCancelBooking(cancelId, reasonToUse, staffUser?.role || "admin");
     if (!result.ok) {
       setError(result.error);
       return;
@@ -211,31 +214,145 @@ export default function AdminBookingManagementTab() {
           </table>
         </div>
 
-        {editingId && (
-          <form className="mra-inline-form" onSubmit={saveOverride}>
-            <h3>Manual override · {editingId}</h3>
-            <p className="mr-adm-table-sub">The mandatory reason is added to booking history and the Dashboard audit trail. Adjustment may be negative to waive a charge.</p>
-            <div className="mra-form-grid">
-              <label className="mra-field"><span>Pickup hub</span><select required value={draft.hubId} onChange={(e) => setDraft((d) => ({ ...d, hubId: e.target.value }))}>{hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}</select></label>
-              <label className="mra-field"><span>Assigned vehicle</span><select required value={draft.vehicleId} onChange={(e) => setDraft((d) => ({ ...d, vehicleId: e.target.value }))}>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.name}{vehicle.retired ? " (retired)" : ""}</option>)}</select></label>
-              <label className="mra-field"><span>Pickup date</span><input type="date" min={getTodayLocalDateStr()} required value={draft.pickupDate} onChange={(e) => setDraft((d) => ({ ...d, pickupDate: e.target.value }))} /></label>
-              <label className="mra-field"><span>Pickup time</span><input type="time" required value={draft.pickupTime} onChange={(e) => setDraft((d) => ({ ...d, pickupTime: e.target.value }))} /></label>
-              <label className="mra-field"><span>Duration (hours)</span><input type="number" min="1" max="720" required value={draft.durationHours} onChange={(e) => setDraft((d) => ({ ...d, durationHours: Number(e.target.value) }))} /></label>
-              <label className="mra-field"><span>Force status</span><select value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{["Confirmed", "Active", "Overdue", "Completed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>
-              <label className="mra-field"><span>Charge adjustment (₹)</span><input type="number" step="1" value={draft.adjustmentAmount} onChange={(e) => setDraft((d) => ({ ...d, adjustmentAmount: e.target.value }))} /></label>
-              <label className="mra-field mra-field-wide"><span>Reason (required)</span><textarea required minLength={3} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="Explain why this booking is being overridden" rows={2} /></label>
-            </div>
-            <div className="mra-actions"><button type="submit" className="mr-adm-btn-primary">Apply override</button><button type="button" className="mr-adm-btn-secondary" onClick={() => setEditingId("")}>Close</button></div>
-          </form>
-        )}
+        {editingId && (() => {
+          const ride = rides.find((item) => item.id === editingId);
+          return (
+            <div
+              className="mr-adm-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Modify or override booking ${editingId}`}
+              onClick={() => setEditingId("")}
+            >
+              <div
+                className="mr-adm-modal"
+                style={{
+                  maxWidth: "680px",
+                  width: "100%",
+                  maxHeight: "88vh",
+                  display: "flex",
+                  flexDirection: "column",
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mr-adm-modal-head">
+                  <div>
+                    <h3 style={{ margin: 0 }}>Modify / Override · {editingId}</h3>
+                    {ride && (
+                      <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                        {ride.customerName || ride.customerEmail || "Rider"} · {ride.vehicle?.name || "Vehicle"}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId("")}
+                    className="mr-adm-modal-close"
+                    aria-label="Close modify modal"
+                  >
+                    ×
+                  </button>
+                </div>
 
-        {cancelId && (
-          <form className="mra-inline-form" onSubmit={cancelBooking}>
-            <h3>Cancel booking · {cancelId}</h3>
-            <label className="mra-field"><span>Cancellation reason (required)</span><textarea required minLength={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} rows={2} /></label>
-            <div className="mra-actions"><button type="submit" className="mra-btn-danger">Confirm cancellation</button><button type="button" className="mr-adm-btn-secondary" onClick={() => setCancelId("")}>Keep booking</button></div>
-          </form>
-        )}
+                <form id="modify-booking-form" onSubmit={saveOverride} style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}>
+                  <p className="mr-adm-table-sub" style={{ marginTop: 0 }}>
+                    The mandatory reason is added to booking history and the Dashboard audit trail. Adjustment may be negative to waive a charge.
+                  </p>
+                  <div className="mra-form-grid">
+                    <label className="mra-field"><span>Pickup hub</span><select required value={draft.hubId} onChange={(e) => setDraft((d) => ({ ...d, hubId: e.target.value }))}>{hubs.map((hub) => <option key={hub.id} value={hub.id}>{hub.name}</option>)}</select></label>
+                    <label className="mra-field"><span>Assigned vehicle</span><select required value={draft.vehicleId} onChange={(e) => setDraft((d) => ({ ...d, vehicleId: e.target.value }))}>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.name}{vehicle.retired ? " (retired)" : ""}</option>)}</select></label>
+                    <label className="mra-field"><span>Pickup date</span><input type="date" min={getTodayLocalDateStr()} required value={draft.pickupDate} onChange={(e) => setDraft((d) => ({ ...d, pickupDate: e.target.value }))} /></label>
+                    <label className="mra-field"><span>Pickup time</span><input type="time" required value={draft.pickupTime} onChange={(e) => setDraft((d) => ({ ...d, pickupTime: e.target.value }))} /></label>
+                    <label className="mra-field"><span>Duration (hours)</span><input type="number" min="1" max="720" required value={draft.durationHours} onChange={(e) => setDraft((d) => ({ ...d, durationHours: Number(e.target.value) }))} /></label>
+                    <label className="mra-field"><span>Force status</span><select value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>{["Confirmed", "Active", "Overdue", "Completed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>
+                    <label className="mra-field"><span>Charge adjustment (₹)</span><input type="number" step="1" value={draft.adjustmentAmount} onChange={(e) => setDraft((d) => ({ ...d, adjustmentAmount: e.target.value }))} /></label>
+                    <label className="mra-field mra-field-wide"><span>Reason (required)</span><textarea required minLength={3} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} placeholder="Explain why this booking is being overridden" rows={2} /></label>
+                  </div>
+                </form>
+
+                <div className="mr-adm-modal-foot">
+                  <button type="button" className="mr-adm-btn-secondary" onClick={() => setEditingId("")}>
+                    Close
+                  </button>
+                  <button type="submit" form="modify-booking-form" className="mr-adm-btn-primary">
+                    Apply Override
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {cancelId && (() => {
+          const ride = rides.find((item) => item.id === cancelId);
+          return (
+            <div
+              className="mr-adm-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Cancel booking ${cancelId}`}
+              onClick={() => setCancelId("")}
+            >
+              <div
+                className="mr-adm-modal"
+                style={{
+                  maxWidth: "480px",
+                  width: "100%",
+                  maxHeight: "85vh",
+                  display: "flex",
+                  flexDirection: "column",
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mr-adm-modal-head">
+                  <div>
+                    <h3 style={{ margin: 0 }}>Cancel Booking · {cancelId}</h3>
+                    {ride && (
+                      <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                        {ride.customerName || ride.customerEmail || "Rider"} · {ride.vehicle?.name || "Vehicle"}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCancelId("")}
+                    className="mr-adm-modal-close"
+                    aria-label="Close cancel modal"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <form id="cancel-booking-form" onSubmit={cancelBooking} style={{ overflowY: "auto", margin: "0.75rem 0", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                  {ride && (
+                    <div style={{ padding: "0.75rem", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.84rem", color: "#334155" }}>
+                      <div><strong>Slot:</strong> {ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div>
+                      <div><strong>Total Paid:</strong> ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</div>
+                    </div>
+                  )}
+                  <label className="mra-field">
+                    <span>Cancellation Reason (optional)</span>
+                    <textarea
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Optional note for audit trail (defaults to 'Cancelled by admin')"
+                      rows={2}
+                    />
+                  </label>
+                </form>
+
+                <div className="mr-adm-modal-foot">
+                  <button type="button" className="mr-adm-btn-secondary" onClick={() => setCancelId("")}>
+                    Keep Booking
+                  </button>
+                  <button type="submit" form="cancel-booking-form" className="mra-btn-danger">
+                    Confirm Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {historyId && (() => {
           const ride = rides.find((item) => item.id === historyId);
