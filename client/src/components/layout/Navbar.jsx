@@ -32,6 +32,7 @@ export default function Navbar() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const accordionRef = useRef(null);
   const profileWrapRef = useRef(null);
   const navigate = useNavigate();
@@ -51,6 +52,7 @@ export default function Navbar() {
         setExploreOpen(false);
         setProfileOpen(false);
         setDrawerOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutsideClick);
@@ -118,7 +120,13 @@ export default function Navbar() {
         </Link>
 
         {/* Center: Clean Single-Line Horizontal Nav Links */}
-        <nav aria-label="Primary Navigation" className="mr-navbar-links">
+        <nav
+          aria-label="Primary Navigation"
+          className={`mr-navbar-links${mobileMenuOpen ? " is-open" : ""}`}
+          onClick={(e) => {
+            if (e.target.closest("a")) setMobileMenuOpen(false);
+          }}
+        >
           <NavLink to="/" className={getNavLinkClass} end>
             Home
           </NavLink>
@@ -451,6 +459,26 @@ export default function Navbar() {
               </Link>
             </>
           )}
+          <button
+            type="button"
+            className="mr-navbar-mobile-toggle"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            {mobileMenuOpen ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            )}
+          </button>
         </div>
       </div>
     </header>

@@ -187,7 +187,7 @@ export default function VehicleDetailPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
           gap: "1.5rem",
           alignItems: "start",
         }}
@@ -284,7 +284,7 @@ export default function VehicleDetailPage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
               gap: "0.55rem",
               padding: "0.8rem",
               borderRadius: "12px",
@@ -391,7 +391,7 @@ export default function VehicleDetailPage() {
             <div style={{ fontSize: "0.82rem", fontWeight: "700", color: "#0f172a", marginBottom: "0.5rem" }}>
               Select Rental Duration ({durationHours}h • Effective ₹{tierComparison.effectivePerHour}/hr)
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.45rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "0.45rem" }}>
               {STANDARD_PRICING_TIERS.map((slab) => {
                 const slabTotal = calculateBaseRental(vehicle, slab.hours);
                 const isActive = durationHours === slab.hours;

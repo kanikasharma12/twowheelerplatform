@@ -247,12 +247,22 @@ export default function AdminDashboardPage() {
   const [kycFilter, setKycFilter] = useState("all");
   const [selectedRow, setSelectedRow] = useState(null);
   const [openMenuRowId, setOpenMenuRowId] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     const closeMenu = () => setOpenMenuRowId(null);
     window.addEventListener("click", closeMenu);
     return () => window.removeEventListener("click", closeMenu);
   }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarOpen]);
 
   const activeRole = staffUser?.role || "admin";
   const isAdmin = activeRole === "admin";
@@ -270,6 +280,7 @@ export default function AdminDashboardPage() {
   }, [users, bookingCtx?.rides, searchQuery, kycFilter]);
 
   const handleSelectTab = (tabId, navState = null) => {
+    setSidebarOpen(false);
     if (tabId === "overview") {
       navigate("/", navState ? { state: navState } : undefined);
     } else {
@@ -297,22 +308,39 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="mr-adm-shell">
+      {sidebarOpen && (
+        <div
+          className="mr-adm-sb-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
       {/* Dark Emerald Left Sidebar (#0A1914) */}
-      <aside className="mr-adm-sidebar">
+      <aside className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}`}>
         <div className="mr-adm-sb-top">
-          <div className="mr-adm-brand">
-            <span className="mr-adm-brand-ico" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="5.5" cy="17.5" r="3.25" />
-                <circle cx="18.5" cy="17.5" r="3.25" />
-                <path d="M9 17.5h6l-1.8-6.5H9.5" />
-                <path d="M13.5 11h3.5l1.5 6.5" />
-              </svg>
-            </span>
-            <div>
-              <div className="mr-adm-brand-title">MotoRide Admin</div>
-              <div className="mr-adm-brand-sub">Operations Panel</div>
+          <div className="mr-adm-brand" style={{ justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", minWidth: 0 }}>
+              <span className="mr-adm-brand-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="5.5" cy="17.5" r="3.25" />
+                  <circle cx="18.5" cy="17.5" r="3.25" />
+                  <path d="M9 17.5h6l-1.8-6.5H9.5" />
+                  <path d="M13.5 11h3.5l1.5 6.5" />
+                </svg>
+              </span>
+              <div>
+                <div className="mr-adm-brand-title">MotoRide Admin</div>
+                <div className="mr-adm-brand-sub">Operations Panel</div>
+              </div>
             </div>
+            <button
+              type="button"
+              className="mr-adm-sb-close"
+              aria-label="Close navigation drawer"
+              onClick={() => setSidebarOpen(false)}
+            >
+              ×
+            </button>
           </div>
 
           {groupedSections.map((sectionName) => (
@@ -379,6 +407,19 @@ export default function AdminDashboardPage() {
         <header className="mr-adm-topbar">
           <div className="mr-adm-topbar-left">
             <div className="mr-adm-title-row">
+              <button
+                type="button"
+                className="mr-adm-menu-toggle"
+                aria-label="Open navigation menu"
+                aria-expanded={sidebarOpen}
+                onClick={() => setSidebarOpen(true)}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              </button>
               <h1 className="mr-adm-page-title">
                 {currentTabObj?.headerTitle || "Operations Dashboard"}
               </h1>

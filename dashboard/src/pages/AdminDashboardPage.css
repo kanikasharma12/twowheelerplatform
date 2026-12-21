@@ -6,12 +6,50 @@
 .mr-adm-shell {
   min-height: 100vh;
   width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   background-color: #f8fafc;
   color: #111827;
   text-align: left;
   font-family: var(--sans);
+}
+
+.mr-adm-main {
+  min-width: 0;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.mr-adm-menu-toggle,
+.mr-adm-sb-close {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mr-adm-menu-toggle {
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.mr-adm-sb-close {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.mr-adm-sb-backdrop {
+  display: none;
 }
 
 .mr-adm-shell *,
@@ -1177,14 +1215,39 @@
     grid-template-columns: 1fr;
   }
 
+  .mr-adm-menu-toggle,
+  .mr-adm-sb-close {
+    display: inline-flex;
+  }
+
+  .mr-adm-sb-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(15, 23, 42, 0.52);
+    z-index: 65;
+  }
+
   .mr-adm-sidebar {
-    position: static;
-    height: auto;
-    overflow: visible;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 270px;
+    max-width: 85vw;
+    height: 100vh;
+    z-index: 70;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    overflow-y: auto;
+  }
+
+  .mr-adm-sidebar.is-open {
+    transform: translateX(0);
   }
 
   .mr-adm-sb-top {
-    overflow: visible;
+    overflow-y: auto;
   }
 
   .mr-adm-mid-grid {
@@ -1486,6 +1549,28 @@
   .mr-adm-search-input {
     min-width: 0;
     width: 100%;
+  }
+
+  .mr-adm-modal-backdrop {
+    padding: 12px;
+  }
+
+  .mr-adm-modal {
+    max-width: calc(100vw - 24px) !important;
+    max-height: 90vh;
+    padding: 1.1rem;
+    overflow-y: auto;
+  }
+
+  .mr-adm-modal-grid,
+  .mra-form-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .mr-adm-topbar,
+  .mr-adm-body {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
   }
 }
 

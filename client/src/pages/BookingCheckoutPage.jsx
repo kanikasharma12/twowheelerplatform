@@ -358,7 +358,7 @@ export default function BookingCheckoutPage() {
         onSubmit={handleConfirmBooking}
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
           gap: "1.35rem",
           marginTop: "1.25rem",
           alignItems: "start",
