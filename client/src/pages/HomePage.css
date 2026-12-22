@@ -500,6 +500,13 @@
   cursor: pointer;
   background-color: #e2e8f0;
   box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.mr-tour-card:hover,
+.mr-tour-card:focus-within {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 34px rgba(15, 23, 42, 0.16);
 }
 
 .mr-tour-card img {
@@ -542,24 +549,49 @@
   color: #ffffff;
 }
 
-.mr-tour-caption span {
+.mr-tour-caption span:not(.mr-tour-arrow) {
   font-size: 0.78rem;
   color: #e2e8f0;
   font-weight: 500;
 }
 
-.mr-tour-arrow {
-  width: 30px;
-  height: 30px;
+.mr-tour-caption .mr-tour-arrow {
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   background-color: #ffffff;
-  color: #111827;
-  font-size: 0.88rem;
-  font-weight: 800;
+  color: #16a34a;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: visible;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.mr-tour-caption .mr-tour-arrow svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  display: block;
+  transition: stroke 0.2s ease, transform 0.2s ease;
+}
+
+.mr-tour-card:hover .mr-tour-caption .mr-tour-arrow,
+.mr-tour-card:focus-within .mr-tour-caption .mr-tour-arrow,
+.mr-tour-caption .mr-tour-arrow:hover,
+.mr-tour-caption .mr-tour-arrow:focus-visible {
+  background-color: #16a34a;
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.mr-tour-card:hover .mr-tour-caption .mr-tour-arrow svg,
+.mr-tour-card:focus-within .mr-tour-caption .mr-tour-arrow svg,
+.mr-tour-caption .mr-tour-arrow:hover svg,
+.mr-tour-caption .mr-tour-arrow:focus-visible svg {
+  transform: translateX(3px);
 }
 
 /* ==========================================================================
