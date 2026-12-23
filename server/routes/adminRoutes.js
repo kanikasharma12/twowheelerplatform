@@ -282,6 +282,43 @@ router.patch("/bookings/:id/deposit-refund", protect, adminOnly, async (req, res
   }
 });
 
+const SETTINGS_GROUPS = {
+  location: [
+    "hubAddress",
+    "primaryHubCity",
+    "hubState",
+    "hubPostalCode",
+    "hubCountry",
+    "hubLat",
+    "hubLng",
+  ],
+  general: [
+    "brandName",
+    "tagline",
+    "brandLogo",
+    "supportEmail",
+    "supportPhone",
+    "websiteUrl",
+    "operatingHours",
+    "timezone",
+    "currency",
+    "dateFormat",
+    "financialYearStart",
+  ],
+  rental: [
+    "defaultHourlyRate",
+    "defaultDailyRate",
+    "defaultSecurityDeposit",
+    "defaultLateFeePerHour",
+    "gracePeriodMinutes",
+    "gstPercentage",
+    "escalationEmail",
+    "requireKycBeforeRide",
+    "allowInstantBooking",
+    "maintenanceNotice",
+  ],
+};
+
 // Admin: Get platform settings
 router.get("/settings", protect, adminOnly, async (req, res) => {
   try {
@@ -295,32 +332,30 @@ router.get("/settings", protect, adminOnly, async (req, res) => {
   }
 });
 
-// Admin: Update platform settings
+// Admin: Update platform settings (supports optional `group` + `data` or flat body)
 router.put("/settings", protect, adminOnly, async (req, res) => {
   try {
-    const allowedFields = [
-      "brandName",
-      "tagline",
-      "primaryHubCity",
-      "defaultHourlyRate",
-      "defaultDailyRate",
-      "defaultSecurityDeposit",
-      "defaultLateFeePerHour",
-      "gracePeriodMinutes",
-      "gstPercentage",
-      "supportEmail",
-      "supportPhone",
-      "operatingHours",
-      "requireKycBeforeRide",
-      "allowInstantBooking",
-      "maintenanceNotice",
-    ];
+    const body = req.body || {};
+    const group = typeof body.group === "string" ? body.group : "";
+    const payload = group && body.data && typeof body.data === "object" ? body.data : body;
+
+    const allowedFields =
+      group && SETTINGS_GROUPS[group]
+        ? SETTINGS_GROUPS[group]
+        : [
+            ...SETTINGS_GROUPS.location,
+            ...SETTINGS_GROUPS.general,
+            ...SETTINGS_GROUPS.rental,
+          ];
+
     const updates = {};
     for (const field of allowedFields) {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+      if (payload[field] !== undefined) {
+        updates[field] = payload[field];
       }
     }
+
+    updates.updatedBy = req.user?.email || req.user?.name || "admin";
 
     const settings = await Settings.findOneAndUpdate(
       { key: "platform" },
@@ -329,6 +364,76 @@ router.put("/settings", protect, adminOnly, async (req, res) => {
     );
 
     res.json({ success: true, message: "Settings saved", settings });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Reset a settings group (or all groups) to defaults
+router.post("/settings/reset", protect, adminOnly, async (req, res) => {
+  try {
+    const group = String(req.body?.group || "all").trim();
+    const defaults = Settings.SETTINGS_DEFAULTS || {};
+    const targetFields =
+      group === "all"
+        ? [
+            ...SETTINGS_GROUPS.location,
+            ...SETTINGS_GROUPS.general,
+            ...SETTINGS_GROUPS.rental,
+          ]
+        : SETTINGS_GROUPS[group];
+
+    if (!targetFields) {
+      return res.status(400).json({ success: false, message: "Invalid settings group" });
+    }
+
+    const resetPatch = {};
+    for (const field of targetFields) {
+      if (defaults[field] !== undefined) {
+        resetPatch[field] = defaults[field];
+      }
+    }
+    resetPatch.updatedBy = req.user?.email || req.user?.name || "admin";
+
+    const settings = await Settings.findOneAndUpdate(
+      { key: "platform" },
+      { $set: { key: "platform", ...resetPatch } },
+      { new: true, upsert: true, runValidators: true }
+    );
+
+    res.json({ success: true, message: `Reset ${group} settings to defaults`, settings });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Update current admin profile (name & phone; email & role remain read-only)
+router.put("/account/profile", protect, adminOnly, async (req, res) => {
+  try {
+    const { name, phone } = req.body || {};
+    const adminUser = await User.findById(req.user._id);
+    if (!adminUser) {
+      return res.status(404).json({ success: false, message: "Admin user not found" });
+    }
+    if (typeof name === "string" && name.trim()) {
+      adminUser.name = name.trim();
+    }
+    if (typeof phone === "string" && phone.trim()) {
+      adminUser.phone = phone.trim();
+    }
+    await adminUser.save();
+
+    res.json({
+      success: true,
+      message: "Admin profile updated",
+      user: {
+        id: adminUser._id,
+        name: adminUser.name,
+        email: adminUser.email,
+        phone: adminUser.phone,
+        role: adminUser.role,
+      },
+    });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }

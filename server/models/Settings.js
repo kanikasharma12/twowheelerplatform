@@ -1,5 +1,41 @@
 const mongoose = require("mongoose");
 
+const SETTINGS_DEFAULTS = {
+  // Hub & Location
+  hubAddress: "SCO 123, Green Park, Mohali",
+  primaryHubCity: "Chandigarh",
+  hubState: "Punjab",
+  hubPostalCode: "160055",
+  hubCountry: "India",
+  hubLat: "",
+  hubLng: "",
+
+  // General (Platform)
+  brandName: "MotoRide",
+  tagline: "Two-Wheeler Rentals Across India",
+  brandLogo: "",
+  supportEmail: "ops-support@motoride.in",
+  supportPhone: "+91 98765 43210",
+  websiteUrl: "https://twowheelerplatformwp.vercel.app",
+  operatingHours: "06:00 AM – 11:00 PM IST",
+  timezone: "Asia/Kolkata",
+  currency: "INR",
+  dateFormat: "dd/MM/yyyy",
+  financialYearStart: "April",
+
+  // Rental & KYC
+  defaultHourlyRate: 49,
+  defaultDailyRate: 499,
+  defaultSecurityDeposit: 1000,
+  defaultLateFeePerHour: 75,
+  gracePeriodMinutes: 15,
+  gstPercentage: 5,
+  escalationEmail: "escalations@motoride.in",
+  requireKycBeforeRide: true,
+  allowInstantBooking: true,
+  maintenanceNotice: "",
+};
+
 const settingsSchema = new mongoose.Schema(
   {
     key: {
@@ -7,76 +43,145 @@ const settingsSchema = new mongoose.Schema(
       default: "platform",
       unique: true,
     },
-    brandName: {
+    hubAddress: {
       type: String,
-      default: "MotoRide",
-      trim: true,
-    },
-    tagline: {
-      type: String,
-      default: "Two-Wheeler Rentals Across India",
+      default: SETTINGS_DEFAULTS.hubAddress,
       trim: true,
     },
     primaryHubCity: {
       type: String,
-      default: "Chandigarh",
+      default: SETTINGS_DEFAULTS.primaryHubCity,
       trim: true,
     },
-    defaultHourlyRate: {
-      type: Number,
-      default: 49,
-      min: 1,
+    hubState: {
+      type: String,
+      default: SETTINGS_DEFAULTS.hubState,
+      trim: true,
     },
-    defaultDailyRate: {
-      type: Number,
-      default: 499,
-      min: 1,
+    hubPostalCode: {
+      type: String,
+      default: SETTINGS_DEFAULTS.hubPostalCode,
+      trim: true,
     },
-    defaultSecurityDeposit: {
-      type: Number,
-      default: 1000,
-      min: 0,
+    hubCountry: {
+      type: String,
+      default: SETTINGS_DEFAULTS.hubCountry,
+      trim: true,
     },
-    defaultLateFeePerHour: {
-      type: Number,
-      default: 75,
-      min: 0,
+    hubLat: {
+      type: String,
+      default: SETTINGS_DEFAULTS.hubLat,
+      trim: true,
     },
-    gracePeriodMinutes: {
-      type: Number,
-      default: 15,
-      min: 0,
+    hubLng: {
+      type: String,
+      default: SETTINGS_DEFAULTS.hubLng,
+      trim: true,
     },
-    gstPercentage: {
-      type: Number,
-      default: 5,
-      min: 0,
-      max: 28,
+    brandName: {
+      type: String,
+      default: SETTINGS_DEFAULTS.brandName,
+      trim: true,
+    },
+    tagline: {
+      type: String,
+      default: SETTINGS_DEFAULTS.tagline,
+      trim: true,
+    },
+    brandLogo: {
+      type: String,
+      default: SETTINGS_DEFAULTS.brandLogo,
     },
     supportEmail: {
       type: String,
-      default: "ops-support@motoride.in",
+      default: SETTINGS_DEFAULTS.supportEmail,
       trim: true,
     },
     supportPhone: {
       type: String,
-      default: "+91 98765 43210",
+      default: SETTINGS_DEFAULTS.supportPhone,
+      trim: true,
+    },
+    websiteUrl: {
+      type: String,
+      default: SETTINGS_DEFAULTS.websiteUrl,
       trim: true,
     },
     operatingHours: {
       type: String,
-      default: "06:00 AM – 11:00 PM IST",
+      default: SETTINGS_DEFAULTS.operatingHours,
+      trim: true,
+    },
+    timezone: {
+      type: String,
+      enum: ["Asia/Kolkata", "UTC", "Asia/Dubai"],
+      default: SETTINGS_DEFAULTS.timezone,
+    },
+    currency: {
+      type: String,
+      enum: ["INR", "USD"],
+      default: SETTINGS_DEFAULTS.currency,
+    },
+    dateFormat: {
+      type: String,
+      enum: ["dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd"],
+      default: SETTINGS_DEFAULTS.dateFormat,
+    },
+    financialYearStart: {
+      type: String,
+      enum: ["April", "January"],
+      default: SETTINGS_DEFAULTS.financialYearStart,
+    },
+    defaultHourlyRate: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.defaultHourlyRate,
+      min: 1,
+    },
+    defaultDailyRate: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.defaultDailyRate,
+      min: 1,
+    },
+    defaultSecurityDeposit: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.defaultSecurityDeposit,
+      min: 0,
+    },
+    defaultLateFeePerHour: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.defaultLateFeePerHour,
+      min: 0,
+    },
+    gracePeriodMinutes: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.gracePeriodMinutes,
+      min: 0,
+    },
+    gstPercentage: {
+      type: Number,
+      default: SETTINGS_DEFAULTS.gstPercentage,
+      min: 0,
+      max: 28,
+    },
+    escalationEmail: {
+      type: String,
+      default: SETTINGS_DEFAULTS.escalationEmail,
       trim: true,
     },
     requireKycBeforeRide: {
       type: Boolean,
-      default: true,
+      default: SETTINGS_DEFAULTS.requireKycBeforeRide,
     },
     allowInstantBooking: {
       type: Boolean,
-      default: true,
+      default: SETTINGS_DEFAULTS.allowInstantBooking,
     },
     maintenanceNotice: {
+      type: String,
+      default: SETTINGS_DEFAULTS.maintenanceNotice,
+      trim: true,
+    },
+    updatedBy: {
       type: String,
       default: "",
       trim: true,
@@ -85,4 +190,7 @@ const settingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model("Settings", settingsSchema);
+const Settings = mongoose.model("Settings", settingsSchema);
+Settings.SETTINGS_DEFAULTS = SETTINGS_DEFAULTS;
+
+module.exports = Settings;
