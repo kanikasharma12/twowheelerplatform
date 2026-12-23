@@ -2,7 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
 
-const PAYMENT_FILTERS = ["All", "Paid", "Pending", "Failed", "Partially Refunded", "Refunded"];
+const PAYMENT_FILTERS = [
+  ["All", "All Statuses"],
+  ["Paid", "Paid"],
+  ["Pending", "Pending"],
+  ["Failed", "Failed"],
+  ["Partially Refunded", "Partially Refunded"],
+  ["Refunded", "Refunded"],
+];
+const PAGE_SIZES = [10, 25, 50];
 
 export default function AdminPaymentManagementTab() {
   const { staffUser } = useAuth();
@@ -14,12 +22,16 @@ export default function AdminPaymentManagementTab() {
     setActiveInvoiceRide,
   } = useBooking();
   const [filter, setFilter] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
   const [detailsRideId, setDetailsRideId] = useState("");
   const [refundRideId, setRefundRideId] = useState("");
   const [refundDraft, setRefundDraft] = useState({ amount: "", reason: "" });
   const [settlementRideId, setSettlementRideId] = useState("");
   const [settlementDraft, setSettlementDraft] = useState({ overdueMinutes: 0, damageDeduction: 0, note: "" });
   const [statusReasons, setStatusReasons] = useState({});
+  const [statusDrafts, setStatusDrafts] = useState({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const actorRole = staffUser?.role || "admin";
@@ -37,10 +49,29 @@ export default function AdminPaymentManagementTab() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [detailsRideId, refundRideId, settlementRideId]);
 
-  const filteredRides = useMemo(
-    () => rides.filter((ride) => filter === "All" || (ride.paymentStatus || "Paid") === filter),
-    [rides, filter]
-  );
+  const filteredRides = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rides.filter((ride) => {
+      const matchesStatus = filter === "All" || (ride.paymentStatus || "Paid") === filter;
+      const matchesQuery =
+        !q ||
+        ride.id?.toLowerCase().includes(q) ||
+        ride.vehicle?.name?.toLowerCase().includes(q) ||
+        ride.customerName?.toLowerCase().includes(q) ||
+        ride.customerEmail?.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [rides, filter, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRides.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRides = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRides.slice(start, start + pageSize);
+  }, [filteredRides, safePage, pageSize]);
+
+  const startIndex = filteredRides.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, filteredRides.length);
 
   const submitRefund = (event) => {
     event.preventDefault();
@@ -87,25 +118,84 @@ export default function AdminPaymentManagementTab() {
       {message && <div className="mra-success" role="status">{message}</div>}
       {error && !refundRideId && !settlementRideId && <div className="mra-error" role="alert">{error}</div>}
       <section className="mr-adm-panel">
-        <div className="mr-adm-table-head">
+        <div className="mr-adm-table-head" style={{ flexWrap: "wrap", gap: "12px" }}>
           <div>
             <h2 className="mr-adm-panel-title">Rental payments ({filteredRides.length})</h2>
             <p className="mr-adm-table-sub">Track payment status, refund history, invoices, and security-deposit settlement details.</p>
           </div>
-          <select className="mr-adm-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter payments">
-            {PAYMENT_FILTERS.map((status) => <option key={status}>{status}</option>)}
-          </select>
+
+          <div className="mr-adm-table-controls">
+            <div className="mr-adm-search-wrap">
+              <span className="mr-adm-search-ico" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </span>
+              <input
+                type="text"
+                className="mr-adm-search-input"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search booking, vehicle, rider..."
+                aria-label="Search payments"
+              />
+            </div>
+
+            <select
+              className="mr-adm-filter-select"
+              value={filter}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter payments by status"
+            >
+              {PAYMENT_FILTERS.map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="mr-adm-filter-select"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setCurrentPage(1);
+              }}
+              aria-label="Rows per page"
+              title="Rows per page"
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div className="mr-adm-table-wrap">
-          <table className="mr-adm-table">
+
+        <div className="mr-adm-table-wrap mr-adm-table-wrap--payments">
+          <table className="mr-adm-table mr-adm-table--payments">
             <thead>
-              <tr><th>BOOKING</th><th>RENTAL PAYMENT</th><th>SECURITY DEPOSIT</th><th>PAYMENT STATUS</th><th>ACTIONS</th></tr>
+              <tr>
+                <th>BOOKING</th>
+                <th>RENTAL PAYMENT</th>
+                <th>SECURITY DEPOSIT</th>
+                <th style={{ textAlign: "center" }}>PAYMENT STATUS</th>
+                <th style={{ textAlign: "center" }}>ACTIONS</th>
+              </tr>
             </thead>
             <tbody>
-              {filteredRides.length === 0 ? (
+              {paginatedRides.length === 0 ? (
                 <tr><td className="mr-adm-empty-row" colSpan={5}>No payments match this status.</td></tr>
               ) : (
-                filteredRides.map((ride) => {
+                paginatedRides.map((ride) => {
                   const paymentStatus = ride.paymentStatus || "Paid";
                   const refunded = Number(ride.paymentRefundedAmount || 0);
                   const refundable = Math.max(
@@ -116,61 +206,94 @@ export default function AdminPaymentManagementTab() {
                   );
                   return (
                     <tr key={ride.id}>
-                      <td><strong>{ride.id}</strong><div className="mr-adm-booking-id">{ride.vehicle?.name} · {ride.pickupDate}</div></td>
                       <td>
+                        <div className="mra-booking-mono-id" title={ride.id}>{ride.id}</div>
+                        <div className="mra-payment-sub">
+                          {ride.vehicle?.name || "Vehicle"} · <span className="mra-nowrap-date">{ride.pickupDate}</span>
+                        </div>
+                      </td>
+                      <td className="mra-payment-num">
                         <strong>₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</strong>
-                        <div className="mr-adm-booking-id">Refunded ₹{refunded.toLocaleString("en-IN")}{ride.paymentRefunds?.length ? ` · ${ride.paymentRefunds.length} transaction(s)` : ""}</div>
+                        <div className="mra-payment-sub">
+                          Refunded ₹{refunded.toLocaleString("en-IN")}
+                          {ride.paymentRefunds?.length ? ` · ${ride.paymentRefunds.length} tx` : ""}
+                        </div>
                       </td>
-                      <td>
+                      <td className="mra-payment-num">
                         <strong>₹{Number(ride.securityDeposit || 0).toLocaleString("en-IN")} · {ride.depositStatus || "Held"}</strong>
-                        <div className="mr-adm-booking-id">Released ₹{Number(ride.depositSettlementRefunded || 0).toLocaleString("en-IN")} · Late ₹{ride.lateFee || 0} · Damage ₹{ride.damageDeduction || 0}</div>
+                        <div className="mra-payment-sub">
+                          Released ₹{Number(ride.depositSettlementRefunded || 0).toLocaleString("en-IN")} · Late ₹{ride.lateFee || 0} · Damage ₹{ride.damageDeduction || 0}
+                        </div>
                       </td>
-                      <td>
-                        <span className={`mr-adm-pill ${paymentStatus === "Paid" ? "is-green" : paymentStatus === "Failed" ? "is-red" : paymentStatus === "Pending" ? "is-amber" : "is-slate"}`}>{paymentStatus}</span>
-                        <label className="mra-field mra-payment-status">
-                          <span>Update status</span>
-                          <select value={paymentStatus} onChange={(event) => updatePaymentStatus(ride, event.target.value)}>
-                            {!["Paid", "Pending", "Failed"].includes(paymentStatus) && <option value={paymentStatus} disabled>{paymentStatus}</option>}
-                            {["Paid", "Pending", "Failed"].map((status) => <option key={status}>{status}</option>)}
-                          </select>
-                        </label>
-                        {["Paid", "Pending", "Failed"].includes(paymentStatus) && (
-                          <input
-                            className="mra-compact-input"
-                            value={statusReasons[ride.id] || ""}
-                            onChange={(event) => setStatusReasons((current) => ({ ...current, [ride.id]: event.target.value }))}
-                            placeholder="Optional status note"
-                            aria-label={`Payment note for ${ride.id}`}
-                          />
-                        )}
+                      <td style={{ textAlign: "center" }}>
+                        <span className={`mr-adm-pill mra-payment-pill ${paymentStatus === "Paid" ? "is-green" : paymentStatus === "Failed" ? "is-red" : paymentStatus === "Pending" ? "is-amber" : "is-slate"}`}>
+                          {paymentStatus}
+                        </span>
                       </td>
-                      <td>
-                        <div className="mra-actions">
-                          <button type="button" className="mr-adm-view-btn" onClick={() => setDetailsRideId(ride.id)}>
-                            Details
-                          </button>
-                          <button type="button" className="mr-adm-view-btn" onClick={() => setActiveInvoiceRide(ride)}>
-                            Invoice
-                          </button>
-                          {refundable > 0 && (
+                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                        <div className="mra-booking-actions-stack">
+                          <div className="mr-adm-actions-cell mr-adm-actions-cell--center">
                             <button
                               type="button"
-                              className="mr-adm-view-btn"
+                              className="mr-adm-icon-btn mr-adm-icon-btn--history"
+                              data-tooltip="View details"
+                              title="View details"
+                              aria-label={`View payment details for ${ride.id}`}
                               onClick={() => {
-                                setRefundRideId(ride.id);
-                                setRefundDraft({ amount: String(refundable), reason: "" });
-                                setSettlementRideId("");
-                                setDetailsRideId("");
-                                setError("");
+                                setStatusDrafts((p) => ({ ...p, [ride.id]: ride.paymentStatus || "Paid" }));
+                                setDetailsRideId(ride.id);
                               }}
                             >
-                              Refund
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
                             </button>
-                          )}
+
+                            <button
+                              type="button"
+                              className="mr-adm-icon-btn mr-adm-icon-btn--view"
+                              data-tooltip="View invoice"
+                              title="View invoice"
+                              aria-label={`View invoice for ${ride.id}`}
+                              onClick={() => setActiveInvoiceRide(ride)}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                              </svg>
+                            </button>
+
+                            {refundable > 0 && (
+                              <button
+                                type="button"
+                                className="mr-adm-icon-btn mr-adm-icon-btn--retire"
+                                data-tooltip="Process refund"
+                                title="Process refund"
+                                aria-label={`Process refund for ${ride.id}`}
+                                onClick={() => {
+                                  setRefundRideId(ride.id);
+                                  setRefundDraft({ amount: String(refundable), reason: "" });
+                                  setSettlementRideId("");
+                                  setDetailsRideId("");
+                                  setError("");
+                                }}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <polyline points="1 4 1 10 7 10" />
+                                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+
                           {ride.depositStatus === "Held" && (
                             <button
                               type="button"
-                              className="mr-adm-view-btn"
+                              className="mr-adm-btn-secondary"
+                              style={{ height: "26px", padding: "0 0.55rem", fontSize: "0.71rem" }}
                               onClick={() => {
                                 setSettlementRideId(ride.id);
                                 setSettlementDraft({ overdueMinutes: ride.overdueMinutes || 0, damageDeduction: ride.damageDeduction || 0, note: "" });
@@ -191,6 +314,35 @@ export default function AdminPaymentManagementTab() {
             </tbody>
           </table>
         </div>
+
+        {filteredRides.length > 0 && (
+          <div className="mra-pricing-pagination">
+            <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+              Showing {startIndex}–{endIndex} of {filteredRides.length} payments
+            </span>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Transaction Details Modal */}
@@ -264,6 +416,54 @@ export default function AdminPaymentManagementTab() {
                     ))}
                   </div>
                 )}
+
+                <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+                  <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#0f172a" }}>Update Payment Status</div>
+                  <div className="mra-form-grid">
+                    <label className="mra-field">
+                      <span>Status</span>
+                      <select
+                        value={statusDrafts[detailsRide.id] || detailsRide.paymentStatus || "Paid"}
+                        onChange={(event) =>
+                          setStatusDrafts((prev) => ({ ...prev, [detailsRide.id]: event.target.value }))
+                        }
+                      >
+                        {!["Paid", "Pending", "Failed"].includes(detailsRide.paymentStatus || "Paid") && (
+                          <option value={detailsRide.paymentStatus} disabled>
+                            {detailsRide.paymentStatus}
+                          </option>
+                        )}
+                        {["Paid", "Pending", "Failed"].map((status) => (
+                          <option key={status}>{status}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="mra-field">
+                      <span>Optional status note</span>
+                      <input
+                        value={statusReasons[detailsRide.id] || ""}
+                        onChange={(event) =>
+                          setStatusReasons((current) => ({ ...current, [detailsRide.id]: event.target.value }))
+                        }
+                        placeholder="Optional status note"
+                      />
+                    </label>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      className="mr-adm-btn-primary"
+                      onClick={() =>
+                        updatePaymentStatus(
+                          detailsRide,
+                          statusDrafts[detailsRide.id] || detailsRide.paymentStatus || "Paid"
+                        )
+                      }
+                    >
+                      Save Status
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="mr-adm-modal-foot">

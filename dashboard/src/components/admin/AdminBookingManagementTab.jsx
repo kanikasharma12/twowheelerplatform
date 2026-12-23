@@ -14,6 +14,15 @@ const EMPTY_DRAFT = {
   reason: "",
 };
 
+const PAGE_SIZES = [10, 25, 50];
+const STATUS_FILTERS = [
+  ["All", "All Statuses"],
+  ["Upcoming", "Upcoming"],
+  ["Active", "Active"],
+  ["Completed", "Completed"],
+  ["Cancelled", "Cancelled"],
+];
+
 function getFilterStatus(ride, filter) {
   if (filter === "Upcoming") return ride.status === "Confirmed";
   if (filter === "Active") return ride.status === "Active" || ride.status === "Overdue";
@@ -33,6 +42,8 @@ export default function AdminBookingManagementTab() {
   } = useBooking();
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
   const [editingId, setEditingId] = useState("");
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [cancelId, setCancelId] = useState("");
@@ -62,6 +73,16 @@ export default function AdminBookingManagementTab() {
         .some((value) => String(value || "").toLowerCase().includes(query));
     });
   }, [rides, filter, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRides.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRides = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRides.slice(start, start + pageSize);
+  }, [filteredRides, safePage, pageSize]);
+
+  const startIndex = filteredRides.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, filteredRides.length);
 
   const startEditing = (ride) => {
     setEditingId(ride.id);
@@ -141,60 +162,169 @@ export default function AdminBookingManagementTab() {
             <p className="mr-adm-table-sub">Filter bookings, modify assignments and schedules, or record a reasoned manual override.</p>
           </div>
           <div className="mr-adm-table-controls">
-            <input
-              className="mr-adm-search-input"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search booking, rider, vehicle"
-              aria-label="Search bookings"
-            />
-            <select className="mr-adm-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filter bookings">
-              {["All", "Upcoming", "Active", "Completed", "Cancelled"].map((item) => <option key={item}>{item}</option>)}
+            <div className="mr-adm-search-wrap">
+              <span className="mr-adm-search-ico" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </span>
+              <input
+                className="mr-adm-search-input"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search booking, rider, vehicle"
+                aria-label="Search bookings"
+              />
+            </div>
+
+            <select
+              className="mr-adm-filter-select"
+              value={filter}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter bookings by status"
+            >
+              {STATUS_FILTERS.map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="mr-adm-filter-select"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setCurrentPage(1);
+              }}
+              aria-label="Rows per page"
+              title="Rows per page"
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
             </select>
           </div>
         </div>
-        <div className="mr-adm-table-wrap">
-          <table className="mr-adm-table">
+
+        <div className="mr-adm-table-wrap mr-adm-table-wrap--bookings">
+          <table className="mr-adm-table mr-adm-table--bookings">
             <thead>
-              <tr><th>BOOKING / RIDER</th><th>VEHICLE / SLOT</th><th>STATUS</th><th>PAID / ADJUSTMENT</th><th>ACTIONS</th></tr>
+              <tr>
+                <th>BOOKING / RIDER</th>
+                <th>VEHICLE / SLOT</th>
+                <th style={{ textAlign: "center" }}>STATUS</th>
+                <th>PAID / ADJUSTMENT</th>
+                <th style={{ textAlign: "center" }}>ACTIONS</th>
+              </tr>
             </thead>
             <tbody>
-              {filteredRides.length === 0 ? (
+              {paginatedRides.length === 0 ? (
                 <tr><td className="mr-adm-empty-row" colSpan={5}>No bookings match this filter.</td></tr>
-              ) : filteredRides.map((ride) => (
+              ) : paginatedRides.map((ride) => (
                 <tr key={ride.id}>
-                  <td><strong>{ride.id}</strong><div className="mr-adm-booking-id">{ride.customerName || ride.customerEmail || "Rider"}</div></td>
-                  <td>{ride.vehicle?.name || "Vehicle"}<div className="mr-adm-booking-id">{ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div></td>
-                  <td><span className={`mr-adm-pill ${ride.status === "Completed" ? "is-green" : ride.status === "Cancelled" ? "is-slate" : ride.status === "Overdue" ? "is-red" : "is-amber"}`}>{ride.status}</span></td>
-                  <td>Booking total: ₹{Number(ride.bookingTotal ?? ride.totalPaid ?? 0).toLocaleString("en-IN")}<div className="mr-adm-booking-id">Paid: ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</div>
-                    <div className="mr-adm-booking-id">
+                  <td>
+                    <div className="mra-booking-rider">{ride.customerName || ride.customerEmail || "Rider"}</div>
+                    <div className="mra-booking-mono-id" title={ride.id}>{ride.id}</div>
+                  </td>
+                  <td>
+                    <div className="mra-booking-vehicle">{ride.vehicle?.name || "Vehicle"}</div>
+                    <div className="mr-adm-booking-slot">{ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div>
+                  </td>
+                  <td style={{ textAlign: "center" }}>
+                    <span className={`mr-adm-pill ${ride.status === "Completed" ? "is-green" : ride.status === "Cancelled" ? "is-slate" : ride.status === "Overdue" ? "is-red" : "is-amber"}`}>
+                      {ride.status}
+                    </span>
+                  </td>
+                  <td className="mra-booking-finance">
+                    <div>
+                      Total: ₹{Number(ride.bookingTotal ?? ride.totalPaid ?? 0).toLocaleString("en-IN")} · Paid: ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}
+                    </div>
+                    <div className="mra-booking-finance-sub">
                       Deposit ({ride.depositRefund?.status || "held"}): ₹{Number(ride.securityDeposit || 0).toLocaleString("en-IN")}
                     </div>
                     {ride.extensionRequest && ride.extensionRequest.status !== "none" && (
-                      <div className="mr-adm-booking-id" style={{ color: ride.extensionRequest.status === "pending" ? "#b45309" : "#15803d", fontWeight: 600 }}>
+                      <div className="mra-booking-finance-sub" style={{ color: ride.extensionRequest.status === "pending" ? "#b45309" : "#15803d", fontWeight: 600 }}>
                         Ext {ride.extensionRequest.status}: +{ride.extensionRequest.extraHours}h (₹{ride.extensionRequest.extraCost})
                       </div>
                     )}
-                    {ride.manualAdjustmentTotal ? <div className="mr-adm-booking-id">Net adjustment: ₹{ride.manualAdjustmentTotal}</div> : null}
+                    {ride.manualAdjustmentTotal ? (
+                      <div className="mra-booking-finance-sub">Net adjustment: ₹{ride.manualAdjustmentTotal}</div>
+                    ) : null}
                   </td>
-                  <td>
-                    <div className="mra-actions">
-                      <button type="button" className="mr-adm-view-btn" onClick={() => startEditing(ride)}>Modify / Override</button>
-                      <button type="button" className="mr-adm-view-btn" onClick={() => setHistoryId(historyId === ride.id ? "" : ride.id)}>History</button>
+                  <td style={{ textAlign: "center" }}>
+                    <div className="mra-booking-actions-stack">
+                      <div className="mr-adm-actions-cell mr-adm-actions-cell--center">
+                        <button
+                          type="button"
+                          className="mr-adm-icon-btn mr-adm-icon-btn--view"
+                          data-tooltip="Modify / Override"
+                          title="Modify / Override"
+                          aria-label={`Modify or override booking ${ride.id}`}
+                          onClick={() => startEditing(ride)}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="mr-adm-icon-btn mr-adm-icon-btn--history"
+                          data-tooltip="Booking History"
+                          title="Booking History"
+                          aria-label={`View history for booking ${ride.id}`}
+                          onClick={() => setHistoryId(historyId === ride.id ? "" : ride.id)}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                        </button>
+
+                        {ride.status !== "Cancelled" && ride.status !== "Completed" && (
+                          <button
+                            type="button"
+                            className="mr-adm-icon-btn mr-adm-icon-btn--cancel"
+                            data-tooltip="Cancel Booking"
+                            title="Cancel Booking"
+                            aria-label={`Cancel booking ${ride.id}`}
+                            onClick={() => { setCancelId(ride.id); setEditingId(""); setError(""); }}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="10" />
+                              <line x1="15" y1="9" x2="9" y2="15" />
+                              <line x1="9" y1="9" x2="15" y2="15" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+
                       {ride.extensionRequest?.status === "pending" && (
-                        <>
-                          <button type="button" className="mr-adm-btn-primary" onClick={() => handleExtensionDecision(ride.id, "approved")}>
+                        <div className="mra-booking-sub-actions">
+                          <button type="button" className="mr-adm-btn-primary" style={{ height: "28px", padding: "0 0.55rem", fontSize: "0.72rem" }} onClick={() => handleExtensionDecision(ride.id, "approved")}>
                             Approve Ext
                           </button>
-                          <button type="button" className="mra-btn-danger" onClick={() => handleExtensionDecision(ride.id, "rejected")}>
+                          <button type="button" className="mra-btn-danger" style={{ height: "28px", padding: "0 0.55rem", fontSize: "0.72rem" }} onClick={() => handleExtensionDecision(ride.id, "rejected")}>
                             Reject Ext
                           </button>
-                        </>
+                        </div>
                       )}
+
                       {ride.status === "Completed" && (
                         <select
                           aria-label={`Deposit refund status for ${ride.id}`}
-                          className="mr-adm-filter-select"
+                          className="mr-adm-filter-select mra-booking-deposit-select"
                           value={ride.depositRefund?.status || "held"}
                           onChange={(e) => handleDepositRefundChange(ride, e.target.value)}
                         >
@@ -203,9 +333,6 @@ export default function AdminBookingManagementTab() {
                           <option value="refunded">Deposit: Refunded</option>
                         </select>
                       )}
-                      {ride.status !== "Cancelled" && ride.status !== "Completed" && (
-                        <button type="button" className="mra-btn-danger" onClick={() => { setCancelId(ride.id); setEditingId(""); setError(""); }}>Cancel</button>
-                      )}
                     </div>
                   </td>
                 </tr>
@@ -213,6 +340,35 @@ export default function AdminBookingManagementTab() {
             </tbody>
           </table>
         </div>
+
+        {filteredRides.length > 0 && (
+          <div className="mra-pricing-pagination">
+            <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+              Showing {startIndex}–{endIndex} of {filteredRides.length} bookings
+            </span>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
 
         {editingId && (() => {
           const ride = rides.find((item) => item.id === editingId);

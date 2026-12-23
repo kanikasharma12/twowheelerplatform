@@ -27,18 +27,11 @@ export default function AdminUsersKycTab() {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
-  const [openMenuId, setOpenMenuId] = useState(null);
   const [reviewNotes, setReviewNotes] = useState({});
   const [kycError, setKycError] = useState("");
 
   const incomingSelectedId = location.state?.selectedUserId;
   const effectiveSelectedId = incomingSelectedId || selectedUserId;
-
-  useEffect(() => {
-    const closeMenu = () => setOpenMenuId(null);
-    window.addEventListener("click", closeMenu);
-    return () => window.removeEventListener("click", closeMenu);
-  }, []);
 
   useEffect(() => {
     if (!effectiveSelectedId) return undefined;
@@ -88,7 +81,6 @@ export default function AdminUsersKycTab() {
       return;
     }
     addAuditLog(activeRole, `KYC_${nextStatus.toUpperCase()}`, rider.userId, `${rider.customerName}: ${note}`);
-    setOpenMenuId(null);
   };
 
   return (
@@ -150,8 +142,8 @@ export default function AdminUsersKycTab() {
           </div>
         </div>
 
-        <div className="mr-adm-table-wrap">
-          <table className="mr-adm-table">
+        <div className="mr-adm-table-wrap mr-adm-table-wrap--kyc">
+          <table className="mr-adm-table mr-adm-table--kyc">
             <thead>
               <tr>
                 <th>CUSTOMER</th>
@@ -159,7 +151,7 @@ export default function AdminUsersKycTab() {
                 <th>DRIVING LICENSE</th>
                 <th>KYC STATUS</th>
                 <th>VEHICLE &amp; BOOKING</th>
-                <th>ACTIONS</th>
+                <th style={{ textAlign: "center" }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
@@ -175,7 +167,6 @@ export default function AdminUsersKycTab() {
                   const dlMeta = getLicenseExpiryMeta(rider.licenseExpiry);
                   const tone = getAvatarTone(rider.customerName);
                   const isSelected = selectedRider?.userId === rider.userId;
-                  const isMenuOpen = openMenuId === rider.userId;
 
                   return (
                     <tr
@@ -203,7 +194,7 @@ export default function AdminUsersKycTab() {
                           </div>
                         </div>
                       </td>
-                      <td>{rider.email}</td>
+                      <td className="mr-adm-email-cell">{rider.email}</td>
                       <td>
                         <div className="mr-adm-dl-no">{rider.drivingLicenceNo}</div>
                         <div className="mr-adm-dl-expiry-row">
@@ -231,8 +222,8 @@ export default function AdminUsersKycTab() {
                           <span className="mr-adm-booking-slot">• {rider.rideSlot}</span>
                         </div>
                       </td>
-                      <td style={{ textAlign: "right" }}>
-                        <div className="mr-adm-actions-cell">
+                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                        <div className="mr-adm-actions-cell mr-adm-actions-cell--center">
                           <button
                             type="button"
                             onClick={() => {
@@ -241,64 +232,30 @@ export default function AdminUsersKycTab() {
                                 navigate("/users", { replace: true });
                               }
                             }}
-                            className="mr-adm-view-btn"
+                            className="mr-adm-icon-btn mr-adm-icon-btn--view"
+                            data-tooltip="View Details"
+                            title="View Details"
+                            aria-label={`View Details for ${rider.customerName}`}
                           >
-                            View Details
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
                           </button>
 
-                          <div
-                            className="mr-adm-menu-wrap"
-                            onClick={(e) => e.stopPropagation()}
+                          <button
+                            type="button"
+                            onClick={() => navigate("/bookings")}
+                            className="mr-adm-icon-btn mr-adm-icon-btn--history"
+                            data-tooltip="Ride History"
+                            title="Ride History"
+                            aria-label={`Ride History for ${rider.customerName}`}
                           >
-                            <button
-                              type="button"
-                              aria-label={`Row actions for ${rider.customerName}`}
-                              aria-expanded={isMenuOpen}
-                              onClick={() =>
-                                setOpenMenuId((prev) =>
-                                  prev === rider.userId ? null : rider.userId
-                                )
-                              }
-                              className="mr-adm-menu-btn"
-                            >
-                              ⋯
-                            </button>
-
-                            {isMenuOpen && (
-                              <div className="mr-adm-row-menu" role="menu">
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={rider.kycStatusKey === "verified"}
-                                  onClick={() => handleDecision(rider, "verified")}
-                                >
-                                  {rider.kycStatusKey === "verified"
-                                    ? "✓ KYC Verified"
-                                    : "Approve KYC"}
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setSelectedUserId(rider.userId);
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Inspect DL / Review
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    navigate("/bookings");
-                                  }}
-                                >
-                                  View Ride History
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="10" />
+                              <polyline points="12 6 12 12 16 14" />
+                            </svg>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -445,7 +402,7 @@ export default function AdminUsersKycTab() {
                 </div>
               )}
 
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.82rem", color: "#334155", marginBottom: "0.85rem" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.82rem", color: "#334155" }}>
                 Review / Rejection / Block Reason
                 <input
                   type="text"
@@ -454,17 +411,31 @@ export default function AdminUsersKycTab() {
                     setReviewNotes((p) => ({ ...p, [selectedRider.userId]: e.target.value }))
                   }
                   placeholder="e.g. DL verified against DigiLocker or Blurry DL back photo"
-                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
+                  style={{ height: "42px", padding: "0 0.75rem", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "0.84rem" }}
                 />
               </label>
+            </div>
 
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <div
+              className="mr-adm-modal-foot"
+              style={{
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "0.75rem",
+                borderTop: "1px solid #e2e8f0",
+                paddingTop: "0.95rem",
+                marginTop: "0.25rem",
+              }}
+            >
+              <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", alignItems: "center" }}>
                 <button
                   type="button"
                   disabled={selectedRider.kycStatusKey === "verified"}
                   onClick={() => handleDecision(selectedRider, "verified")}
                   style={{
-                    padding: "0.48rem 0.9rem",
+                    height: "38px",
+                    padding: "0 0.95rem",
                     borderRadius: "8px",
                     border: "none",
                     backgroundColor: selectedRider.kycStatusKey === "verified" ? "#94a3b8" : "#16A34A",
@@ -472,6 +443,7 @@ export default function AdminUsersKycTab() {
                     fontWeight: "600",
                     cursor: selectedRider.kycStatusKey === "verified" ? "not-allowed" : "pointer",
                     fontSize: "0.82rem",
+                    opacity: selectedRider.kycStatusKey === "verified" ? 0.85 : 1,
                   }}
                 >
                   {selectedRider.kycStatusKey === "verified" ? "KYC Verified" : "Approve KYC"}
@@ -480,7 +452,8 @@ export default function AdminUsersKycTab() {
                   type="button"
                   onClick={() => handleDecision(selectedRider, "rejected")}
                   style={{
-                    padding: "0.48rem 0.9rem",
+                    height: "38px",
+                    padding: "0 0.95rem",
                     borderRadius: "8px",
                     border: "1px solid #fecaca",
                     backgroundColor: "#fff5f5",
@@ -501,7 +474,8 @@ export default function AdminUsersKycTab() {
                     )
                   }
                   style={{
-                    padding: "0.48rem 0.9rem",
+                    height: "38px",
+                    padding: "0 0.95rem",
                     borderRadius: "8px",
                     border: "none",
                     backgroundColor: selectedRider.kycStatusKey === "blocked" ? "#475569" : "#0f172a",
@@ -514,9 +488,7 @@ export default function AdminUsersKycTab() {
                   {selectedRider.kycStatusKey === "blocked" ? "Unblock User" : "Block User"}
                 </button>
               </div>
-            </div>
 
-            <div className="mr-adm-modal-foot">
               <button type="button" className="mr-adm-btn-secondary" onClick={closeRiderModal}>
                 Close
               </button>

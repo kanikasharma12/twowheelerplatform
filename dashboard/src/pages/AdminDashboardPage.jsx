@@ -256,8 +256,10 @@ function getTabFromPath(pathname) {
   return "overview";
 }
 
+const PAGE_SIZES = [10, 25, 50];
+
 export default function AdminDashboardPage() {
-  const { staffUser, logoutStaff, users, reviewUserKyc } = useAuth();
+  const { staffUser, logoutStaff, users } = useAuth();
   const bookingCtx = useBooking();
   const location = useLocation();
   const navigate = useNavigate();
@@ -266,15 +268,10 @@ export default function AdminDashboardPage() {
   const [dateWindow, setDateWindow] = useState("today");
   const [searchQuery, setSearchQuery] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedRow, setSelectedRow] = useState(null);
-  const [openMenuRowId, setOpenMenuRowId] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  useEffect(() => {
-    const closeMenu = () => setOpenMenuRowId(null);
-    window.addEventListener("click", closeMenu);
-    return () => window.removeEventListener("click", closeMenu);
-  }, []);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -300,22 +297,22 @@ export default function AdminDashboardPage() {
     return filterCustomerRecords(records, searchQuery, kycFilter);
   }, [users, bookingCtx?.rides, searchQuery, kycFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(customerRows.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCustomerRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return customerRows.slice(start, start + pageSize);
+  }, [customerRows, safePage, pageSize]);
+
+  const startIndex = customerRows.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, customerRows.length);
+
   const handleSelectTab = (tabId, navState = null) => {
     setSidebarOpen(false);
     if (tabId === "overview") {
       navigate("/", navState ? { state: navState } : undefined);
     } else {
       navigate(`/${tabId}`, navState ? { state: navState } : undefined);
-    }
-  };
-
-  const handleQuickApproveKyc = (row) => {
-    const note = `Quick-approved from Operations Dashboard by ${activeRole.toUpperCase()}.`;
-    reviewUserKyc?.(row.userId, "verified", note);
-    bookingCtx?.addAuditLog?.(activeRole, "KYC_VERIFIED", row.userId, `${row.customerName}: ${note}`);
-    setOpenMenuRowId(null);
-    if (selectedRow?.userId === row.userId) {
-      setSelectedRow((prev) => (prev ? { ...prev, kycStatusKey: "verified", kycStatus: "verified" } : null));
     }
   };
 
@@ -528,16 +525,23 @@ export default function AdminDashboardPage() {
                       <input
                         type="text"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setCurrentPage(1);
+                        }}
                         placeholder="Search name, phone, DL, booking, bike..."
                         className="mr-adm-search-input"
+                        aria-label="Search customers and active rides"
                       />
                     </div>
 
                     <select
                       aria-label="Filter by KYC status"
                       value={kycFilter}
-                      onChange={(e) => setKycFilter(e.target.value)}
+                      onChange={(e) => {
+                        setKycFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
                       className="mr-adm-filter-select"
                     >
                       <option value="all">All KYC Status</option>
@@ -561,31 +565,30 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
-                <div className="mr-adm-table-wrap">
-                  <table className="mr-adm-table">
+                <div className="mr-adm-table-wrap mr-adm-table-wrap--kyc">
+                  <table className="mr-adm-table mr-adm-table--kyc">
                     <thead>
                       <tr>
                         <th>CUSTOMER</th>
                         <th>EMAIL</th>
                         <th>DRIVING LICENSE</th>
-                        <th>KYC STATUS</th>
+                        <th style={{ textAlign: "center" }}>KYC STATUS</th>
                         <th>VEHICLE &amp; BOOKING</th>
-                        <th>ACTIONS</th>
+                        <th style={{ textAlign: "center" }}>ACTIONS</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {customerRows.length === 0 ? (
+                      {paginatedCustomerRows.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="mr-adm-empty-row">
                             No customer records match your active search or KYC filter.
                           </td>
                         </tr>
                       ) : (
-                        customerRows.map((row) => {
+                        paginatedCustomerRows.map((row) => {
                           const kycMeta = getKycMeta(row.kycStatusKey);
                           const dlMeta = getLicenseExpiryMeta(row.licenseExpiry);
                           const tone = getAvatarTone(row.customerName);
-                          const isMenuOpen = openMenuRowId === row.userId;
 
                           return (
                             <tr key={row.userId}>
@@ -608,7 +611,7 @@ export default function AdminDashboardPage() {
                                   </div>
                                 </div>
                               </td>
-                              <td>{row.email}</td>
+                              <td className="mr-adm-email-cell">{row.email}</td>
                               <td>
                                 <div className="mr-adm-dl-no">{row.drivingLicenceNo}</div>
                                 <div className="mr-adm-dl-expiry-row">
@@ -624,81 +627,63 @@ export default function AdminDashboardPage() {
                                   )}
                                 </div>
                               </td>
-                              <td>
-                                <span className={`mr-adm-pill ${kycMeta.pillClass}`}>
+                              <td style={{ textAlign: "center" }}>
+                                <span className={`mr-adm-pill mra-kyc-pill ${kycMeta.pillClass}`}>
                                   {kycMeta.label}
                                 </span>
                               </td>
                               <td>
                                 <span className="mr-adm-vehicle-tag">{row.assignedVehicle}</span>
-                                <div className="mr-adm-booking-id">
-                                  {row.bookingId}{" "}
-                                  <span className="mr-adm-booking-slot">• {row.rideSlot}</span>
+                                <div className="mra-booking-mono-id" title={row.bookingId}>
+                                  {row.bookingId}
+                                </div>
+                                <div className="mr-adm-booking-slot" style={{ whiteSpace: "nowrap" }}>
+                                  {row.rideSlot}
                                 </div>
                               </td>
-                              <td style={{ textAlign: "right" }}>
-                                <div className="mr-adm-actions-cell">
+                              <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                                <div className="mr-adm-actions-cell mr-adm-actions-cell--center">
                                   <button
                                     type="button"
+                                    className="mr-adm-icon-btn mr-adm-icon-btn--view"
+                                    data-tooltip="View Details"
+                                    title="View Details"
+                                    aria-label={`View Details for ${row.customerName}`}
                                     onClick={() => setSelectedRow(row)}
-                                    className="mr-adm-view-btn"
                                   >
-                                    View Details
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                      <circle cx="12" cy="12" r="3" />
+                                    </svg>
                                   </button>
 
-                                  <div
-                                    className="mr-adm-menu-wrap"
-                                    onClick={(e) => e.stopPropagation()}
+                                  <button
+                                    type="button"
+                                    className="mr-adm-icon-btn mr-adm-icon-btn--retire"
+                                    data-tooltip="Review KYC"
+                                    title="Review KYC"
+                                    aria-label={`Review KYC for ${row.customerName}`}
+                                    onClick={() => handleSelectTab("users", { selectedUserId: row.userId })}
                                   >
-                                    <button
-                                      type="button"
-                                      aria-label={`More actions for ${row.customerName}`}
-                                      aria-expanded={isMenuOpen}
-                                      onClick={() =>
-                                        setOpenMenuRowId((prev) =>
-                                          prev === row.userId ? null : row.userId
-                                        )
-                                      }
-                                      className="mr-adm-menu-btn"
-                                    >
-                                      ⋯
-                                    </button>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                      <path d="m9 12 2 2 4-4" />
+                                    </svg>
+                                  </button>
 
-                                    {isMenuOpen && (
-                                      <div className="mr-adm-row-menu" role="menu">
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          disabled={row.kycStatusKey === "verified"}
-                                          onClick={() => handleQuickApproveKyc(row)}
-                                        >
-                                          {row.kycStatusKey === "verified"
-                                            ? "✓ KYC Verified"
-                                            : "Approve KYC"}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setOpenMenuRowId(null);
-                                            handleSelectTab("users", { selectedUserId: row.userId });
-                                          }}
-                                        >
-                                          Review KYC
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setOpenMenuRowId(null);
-                                            handleSelectTab("bookings");
-                                          }}
-                                        >
-                                          View Ride History
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
+                                  <button
+                                    type="button"
+                                    className="mr-adm-icon-btn mr-adm-icon-btn--history"
+                                    data-tooltip="Ride History"
+                                    title="Ride History"
+                                    aria-label={`Ride History for ${row.customerName}`}
+                                    onClick={() => handleSelectTab("bookings")}
+                                  >
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <circle cx="12" cy="12" r="10" />
+                                      <polyline points="12 6 12 12 16 14" />
+                                    </svg>
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -708,6 +693,54 @@ export default function AdminDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+
+                {customerRows.length > 0 && (
+                  <div className="mra-pricing-pagination">
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                      <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+                        Showing {startIndex}–{endIndex} of {customerRows.length} customers
+                      </span>
+                      <select
+                        className="mr-adm-filter-select"
+                        style={{ height: "32px", padding: "0 0.55rem", fontSize: "0.76rem" }}
+                        value={pageSize}
+                        onChange={(e) => {
+                          setPageSize(Number(e.target.value));
+                          setCurrentPage(1);
+                        }}
+                        aria-label="Rows per page"
+                        title="Rows per page"
+                      >
+                        {PAGE_SIZES.map((size) => (
+                          <option key={size} value={size}>
+                            {size}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="mra-actions">
+                      <button
+                        type="button"
+                        className="mr-adm-btn-secondary"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      >
+                        Previous
+                      </button>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155" }}>
+                        Page {safePage} of {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="mr-adm-btn-secondary"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </section>
             </>
           )}

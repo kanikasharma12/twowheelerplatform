@@ -7,6 +7,7 @@ import {
 } from "../../utils/auditLog";
 
 const CATEGORIES = ["All", "Settings", "Reports", "Bookings", "System"];
+const PAGE_SIZES = [10, 25, 50];
 
 function csvCell(value) {
   const text = String(value ?? "");
@@ -54,6 +55,8 @@ export default function AdminAuditLogsTab() {
   const [sessionLogs, setSessionLogs] = useState(() => readAdminAuditLogs());
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const syncLogs = () => setSessionLogs(readAdminAuditLogs());
@@ -111,10 +114,23 @@ export default function AdminAuditLogsTab() {
     });
   }, [combinedLogs, searchQuery, categoryFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLogs = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredLogs.slice(start, start + pageSize);
+  }, [filteredLogs, safePage, pageSize]);
+
+  const startIndex = filteredLogs.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min(safePage * pageSize, filteredLogs.length);
+
   return (
     <div className="mra-stack">
       <section className="mr-adm-panel">
-        <div className="mr-adm-table-head" style={{ flexWrap: "wrap", gap: "12px" }}>
+        <div
+          className="mra-panel-heading"
+          style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}
+        >
           <div>
             <h2 className="mr-adm-panel-title">Audit Logs (Read-Only Activity Trail)</h2>
             <p className="mr-adm-table-sub">
@@ -124,11 +140,15 @@ export default function AdminAuditLogsTab() {
           <div className="mra-actions">
             <button
               type="button"
-              className="mr-adm-btn-secondary"
+              className="mra-audit-clear-btn"
               onClick={() => clearAdminAuditLogs()}
               disabled={sessionLogs.length === 0}
             >
-              Clear Session Logs
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+              <span>Clear Session Logs</span>
             </button>
             <button
               type="button"
@@ -136,28 +156,44 @@ export default function AdminAuditLogsTab() {
               onClick={() => downloadAuditCsv(filteredLogs)}
               disabled={filteredLogs.length === 0}
             >
-              Export CSV
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Export CSV</span>
             </button>
           </div>
         </div>
 
-        <div
-          className="mr-adm-table-controls"
-          style={{ marginBottom: "1rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}
-        >
-          <input
-            type="text"
-            className="mr-adm-search-input"
-            placeholder="Search actor, action, or details..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search audit logs"
-            style={{ minWidth: "240px", flex: "1 1 240px" }}
-          />
+        <div className="mr-adm-table-controls" style={{ marginBottom: "1rem" }}>
+          <div className="mr-adm-search-wrap">
+            <span className="mr-adm-search-ico" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </span>
+            <input
+              type="text"
+              className="mr-adm-search-input"
+              placeholder="Search actor, action, or details..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Search audit logs"
+            />
+          </div>
+
           <select
             className="mr-adm-filter-select"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             aria-label="Filter audit logs by category"
           >
             {CATEGORIES.map((cat) => (
@@ -166,45 +202,60 @@ export default function AdminAuditLogsTab() {
               </option>
             ))}
           </select>
+
+          <select
+            className="mr-adm-filter-select"
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setCurrentPage(1);
+            }}
+            aria-label="Rows per page"
+            title="Rows per page"
+          >
+            {PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="mr-adm-table-wrap">
-          <table className="mr-adm-table">
+        <div className="mr-adm-table-wrap mr-adm-table-wrap--audit">
+          <table className="mr-adm-table mr-adm-table--audit">
             <thead>
               <tr>
                 <th>TIMESTAMP</th>
                 <th>ACTOR</th>
-                <th>CATEGORY</th>
+                <th style={{ textAlign: "center" }}>CATEGORY</th>
                 <th>ACTION</th>
                 <th>DETAILS</th>
-                <th>SOURCE</th>
+                <th style={{ textAlign: "center" }}>SOURCE</th>
               </tr>
             </thead>
             <tbody>
-              {filteredLogs.length === 0 ? (
+              {paginatedLogs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="mr-adm-empty-row">
                     No activity recorded in this session yet. Actions like saving settings or exporting reports will appear here automatically.
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((entry) => (
+                paginatedLogs.map((entry) => (
                   <tr key={entry.id}>
-                    <td style={{ whiteSpace: "nowrap" }}>{formatTimestamp(entry.timestamp)}</td>
+                    <td className="mra-audit-ts">{formatTimestamp(entry.timestamp)}</td>
                     <td>{entry.actor}</td>
-                    <td>
-                      <span className="mr-adm-pill mr-adm-pill--pending">{entry.category}</span>
+                    <td style={{ textAlign: "center" }}>
+                      <span className="mr-adm-pill mra-audit-pill is-slate">{entry.category}</span>
                     </td>
                     <td>
                       <strong>{entry.action}</strong>
                     </td>
                     <td>{entry.details || "—"}</td>
-                    <td>
+                    <td style={{ textAlign: "center" }}>
                       <span
-                        className={`mr-adm-pill ${
-                          entry.source === "Booking Record"
-                            ? "mr-adm-pill--verified"
-                            : "mr-adm-pill--pending"
+                        className={`mr-adm-pill mra-audit-pill ${
+                          entry.source === "Booking Record" ? "is-green" : "is-amber"
                         }`}
                       >
                         {entry.source}
@@ -216,6 +267,35 @@ export default function AdminAuditLogsTab() {
             </tbody>
           </table>
         </div>
+
+        {filteredLogs.length > 0 && (
+          <div className="mra-pricing-pagination">
+            <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+              Showing {startIndex}–{endIndex} of {filteredLogs.length} entries
+            </span>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

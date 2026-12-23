@@ -10,6 +10,7 @@ const REPORTS = [
   "Customer Report",
 ];
 const BOOKING_STATUSES = ["All", "Confirmed", "Active", "Completed", "Cancelled"];
+const PAGE_SIZES = [10, 25, 50];
 
 function inRange(date, from, until) {
   if (!date) return !from && !until;
@@ -46,6 +47,8 @@ export default function AdminReportsTab() {
   const [untilDate, setUntilDate] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [hubFilter, setHubFilter] = useState("All");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const hubOptions = useMemo(() => {
     const set = new Set();
@@ -223,6 +226,33 @@ export default function AdminReportsTab() {
     revenue: summary.revenue + row.netRevenue,
   }), { collected: 0, refunds: 0, revenue: 0 });
 
+  const activeRows =
+    activeReport === "Revenue Report"
+      ? revenueRows
+      : activeReport === "Bookings Report"
+      ? bookingsRows
+      : activeReport === "Fleet Utilisation Report"
+      ? fleetRows
+      : customerRows;
+
+  const totalPages = Math.max(1, Math.ceil(activeRows.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startOffset = (safePage - 1) * pageSize;
+  const pagedRevenueRows = revenueRows.slice(startOffset, startOffset + pageSize);
+  const pagedBookingsRows = bookingsRows.slice(startOffset, startOffset + pageSize);
+  const pagedFleetRows = fleetRows.slice(startOffset, startOffset + pageSize);
+  const pagedCustomerRows = customerRows.slice(startOffset, startOffset + pageSize);
+  const startIndex = activeRows.length === 0 ? 0 : startOffset + 1;
+  const endIndex = Math.min(safePage * pageSize, activeRows.length);
+
+  const statusPillClass = (status) => {
+    const s = String(status || "").toLowerCase();
+    if (s === "completed" || s === "available" || s === "verified") return "is-green";
+    if (s === "cancelled" || s === "retired") return "is-slate";
+    if (s === "overdue" || s === "rejected") return "is-red";
+    return "is-amber";
+  };
+
   return (
     <div className="mra-stack">
       <section className="mr-adm-panel">
@@ -232,11 +262,39 @@ export default function AdminReportsTab() {
             <p className="mr-adm-table-sub">Filter currently loaded records by date, status, or hub and export CSV or print.</p>
           </div>
           <div className="mra-date-range" style={{ flexWrap: "wrap" }}>
-            <label className="mra-field"><span>From</span><input type="date" value={fromDate} max={untilDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
-            <label className="mra-field"><span>To</span><input type="date" value={untilDate} min={fromDate || undefined} onChange={(event) => setUntilDate(event.target.value)} /></label>
+            <label className="mra-field">
+              <span>From</span>
+              <input
+                type="date"
+                value={fromDate}
+                max={untilDate || undefined}
+                onChange={(event) => {
+                  setFromDate(event.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </label>
+            <label className="mra-field">
+              <span>To</span>
+              <input
+                type="date"
+                value={untilDate}
+                min={fromDate || undefined}
+                onChange={(event) => {
+                  setUntilDate(event.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </label>
             <label className="mra-field">
               <span>Status</span>
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
                 {BOOKING_STATUSES.map((status) => (
                   <option key={status} value={status}>{status === "All" ? "All Statuses" : status}</option>
                 ))}
@@ -244,58 +302,309 @@ export default function AdminReportsTab() {
             </label>
             <label className="mra-field">
               <span>Hub</span>
-              <select value={hubFilter} onChange={(event) => setHubFilter(event.target.value)}>
+              <select
+                value={hubFilter}
+                onChange={(event) => {
+                  setHubFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
                 {hubOptions.map((hub) => (
                   <option key={hub} value={hub}>{hub === "All" ? "All Hubs" : hub}</option>
+                ))}
+              </select>
+            </label>
+            <label className="mra-field mra-report-pagesize-field">
+              <span>Rows</span>
+              <select
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setCurrentPage(1);
+                }}
+                aria-label="Rows per page"
+                title="Rows per page"
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
                 ))}
               </select>
             </label>
           </div>
         </div>
         <div className="mra-report-tabs" role="tablist" aria-label="Report type">
-          {REPORTS.map((report) => <button key={report} type="button" role="tab" aria-selected={activeReport === report} className={activeReport === report ? "is-active" : ""} onClick={() => setActiveReport(report)}>{report}</button>)}
+          {REPORTS.map((report) => (
+            <button
+              key={report}
+              type="button"
+              role="tab"
+              aria-selected={activeReport === report}
+              className={activeReport === report ? "is-active" : ""}
+              onClick={() => {
+                setActiveReport(report);
+                setCurrentPage(1);
+              }}
+            >
+              {report}
+            </button>
+          ))}
         </div>
         <div className="mra-report-heading">
           <h3>{activeReport}</h3>
           <div className="mra-actions mra-no-print">
-            <button type="button" className="mr-adm-btn-secondary" onClick={handlePrintReport}>Print</button>
-            <button type="button" className="mr-adm-export-btn" onClick={exportActiveReport}>Export CSV</button>
+            <button type="button" className="mr-adm-btn-secondary" onClick={handlePrintReport}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+              <span>Print</span>
+            </button>
+            <button type="button" className="mr-adm-export-btn" onClick={exportActiveReport}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Export CSV</span>
+            </button>
           </div>
         </div>
 
         {activeReport === "Revenue Report" && (
           <>
             <div className="mra-summary-grid">
-              <article><span>Collected</span><strong>{amount(totals.collected)}</strong></article>
-              <article><span>Refunded</span><strong>{amount(totals.refunds)}</strong></article>
-              <article><span>Net rental revenue</span><strong>{amount(totals.revenue)}</strong></article>
+              <article className="mra-report-kpi">
+                <div className="mra-report-kpi-top">
+                  <span className="mra-report-kpi-ico is-green" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                      <polyline points="22 4 12 14.01 9 11.01" />
+                    </svg>
+                  </span>
+                  <span className="mra-report-kpi-label">Collected</span>
+                </div>
+                <strong className="mra-report-kpi-val">{amount(totals.collected)}</strong>
+                <span className="mra-report-kpi-sub">{revenueRows.length} booking(s) in range</span>
+              </article>
+
+              <article className="mra-report-kpi">
+                <div className="mra-report-kpi-top">
+                  <span className="mra-report-kpi-ico is-amber" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="1 4 1 10 7 10" />
+                      <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                    </svg>
+                  </span>
+                  <span className="mra-report-kpi-label">Refunded</span>
+                </div>
+                <strong className="mra-report-kpi-val">{amount(totals.refunds)}</strong>
+                <span className="mra-report-kpi-sub">Processed refunds &amp; deposits</span>
+              </article>
+
+              <article className="mra-report-kpi">
+                <div className="mra-report-kpi-top">
+                  <span className="mra-report-kpi-ico is-teal" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                      <polyline points="17 6 23 6 23 12" />
+                    </svg>
+                  </span>
+                  <span className="mra-report-kpi-label">Net rental revenue</span>
+                </div>
+                <strong className="mra-report-kpi-val">{amount(totals.revenue)}</strong>
+                <span className="mra-report-kpi-sub">After manual adjustments</span>
+              </article>
             </div>
-            <div className="mr-adm-table-wrap"><table className="mr-adm-table">
-              <thead><tr><th>DATE / BOOKING</th><th>VEHICLE</th><th>STATUS</th><th>COLLECTED</th><th>REFUNDS</th><th>NET REVENUE</th></tr></thead>
-              <tbody>{revenueRows.length ? revenueRows.map((row) => <tr key={row.booking}><td>{row.date}<div className="mr-adm-booking-id">{row.booking}</div></td><td>{row.vehicle}</td><td>{row.status}</td><td>{amount(row.collected)}</td><td>{amount(row.refunds)}</td><td>{amount(row.netRevenue)}</td></tr>) : <tr><td className="mr-adm-empty-row" colSpan={6}>No bookings match the active filters.</td></tr>}</tbody>
-            </table></div>
+
+            <div className="mr-adm-table-wrap mr-adm-table-wrap--reports">
+              <table className="mr-adm-table mr-adm-table--reports">
+                <thead>
+                  <tr>
+                    <th>DATE / BOOKING</th>
+                    <th>VEHICLE</th>
+                    <th style={{ textAlign: "center" }}>STATUS</th>
+                    <th className="mra-num-col">COLLECTED</th>
+                    <th className="mra-num-col">REFUNDS</th>
+                    <th className="mra-num-col">NET REVENUE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRevenueRows.length ? (
+                    pagedRevenueRows.map((row) => (
+                      <tr key={row.booking}>
+                        <td>
+                          <span className="mra-nowrap-date">{row.date}</span>
+                          <div className="mra-booking-mono-id" title={row.booking}>{row.booking}</div>
+                        </td>
+                        <td>{row.vehicle}</td>
+                        <td style={{ textAlign: "center" }}>
+                          <span className={`mr-adm-pill mra-report-pill ${statusPillClass(row.status)}`}>
+                            {row.status}
+                          </span>
+                        </td>
+                        <td className="mra-num-col">{amount(row.collected)}</td>
+                        <td className="mra-num-col">{amount(row.refunds)}</td>
+                        <td className="mra-num-col"><strong>{amount(row.netRevenue)}</strong></td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td className="mr-adm-empty-row" colSpan={6}>No bookings match the active filters.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
+
         {activeReport === "Bookings Report" && (
-          <div className="mr-adm-table-wrap"><table className="mr-adm-table">
-            <thead><tr><th>BOOKING ID</th><th>PICKUP DATE</th><th>CUSTOMER</th><th>VEHICLE / HUB</th><th>STATUS</th><th>PAYMENT</th><th>TOTAL PAID</th></tr></thead>
-            <tbody>{bookingsRows.length ? bookingsRows.map((row) => <tr key={row.id}><td><div className="mr-adm-booking-id">{row.id}</div></td><td>{row.pickupDate}</td><td>{row.customer}</td><td>{row.vehicle}<div className="mr-adm-booking-id">{row.hub}</div></td><td>{row.status}</td><td>{row.paymentStatus}</td><td>{amount(row.totalPaid)}</td></tr>) : <tr><td className="mr-adm-empty-row" colSpan={7}>No bookings match the active filters.</td></tr>}</tbody>
-          </table></div>
+          <div className="mr-adm-table-wrap mr-adm-table-wrap--reports">
+            <table className="mr-adm-table mr-adm-table--reports">
+              <thead>
+                <tr>
+                  <th>BOOKING ID</th>
+                  <th>PICKUP DATE</th>
+                  <th>CUSTOMER</th>
+                  <th>VEHICLE / HUB</th>
+                  <th style={{ textAlign: "center" }}>STATUS</th>
+                  <th style={{ textAlign: "center" }}>PAYMENT</th>
+                  <th className="mra-num-col">TOTAL PAID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedBookingsRows.length ? (
+                  pagedBookingsRows.map((row) => (
+                    <tr key={row.id}>
+                      <td><div className="mra-booking-mono-id" title={row.id}>{row.id}</div></td>
+                      <td><span className="mra-nowrap-date">{row.pickupDate}</span></td>
+                      <td>{row.customer}</td>
+                      <td>
+                        {row.vehicle}
+                        <div className="mra-payment-sub">{row.hub}</div>
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        <span className={`mr-adm-pill mra-report-pill ${statusPillClass(row.status)}`}>{row.status}</span>
+                      </td>
+                      <td style={{ textAlign: "center" }}>{row.paymentStatus}</td>
+                      <td className="mra-num-col"><strong>{amount(row.totalPaid)}</strong></td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr><td className="mr-adm-empty-row" colSpan={7}>No bookings match the active filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
+
         {activeReport === "Fleet Utilisation Report" && (
           <>
-            <p className="mr-adm-table-sub">Utilisation uses a 12-hour daily operating capacity across {rangeDayCount} day(s).</p>
-            <div className="mr-adm-table-wrap"><table className="mr-adm-table">
-              <thead><tr><th>VEHICLE / HUB</th><th>STATUS</th><th>BOOKINGS</th><th>BOOKED HOURS</th><th>UTILISATION</th></tr></thead>
-              <tbody>{fleetRows.length ? fleetRows.map((row) => <tr key={row.vehicle}><td>{row.vehicle}<div className="mr-adm-booking-id">{row.hub}</div></td><td>{row.status}</td><td>{row.bookings}</td><td>{row.bookedHours}</td><td><strong>{row.utilisation}%</strong><div className="mra-util-track"><span style={{ width: `${row.utilisation}%` }} /></div></td></tr>) : <tr><td className="mr-adm-empty-row" colSpan={5}>No vehicles match the active hub filter.</td></tr>}</tbody>
-            </table></div>
+            <p className="mr-adm-table-sub" style={{ marginBottom: "0.7rem" }}>
+              Utilisation uses a 12-hour daily operating capacity across {rangeDayCount} day(s).
+            </p>
+            <div className="mr-adm-table-wrap mr-adm-table-wrap--reports">
+              <table className="mr-adm-table mr-adm-table--reports">
+                <thead>
+                  <tr>
+                    <th>VEHICLE / HUB</th>
+                    <th style={{ textAlign: "center" }}>STATUS</th>
+                    <th className="mra-num-col">BOOKINGS</th>
+                    <th className="mra-num-col">BOOKED HOURS</th>
+                    <th className="mra-num-col">UTILISATION</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedFleetRows.length ? (
+                    pagedFleetRows.map((row) => (
+                      <tr key={row.vehicle}>
+                        <td>
+                          {row.vehicle}
+                          <div className="mra-payment-sub">{row.hub}</div>
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          <span className={`mr-adm-pill mra-report-pill ${statusPillClass(row.status)}`}>{row.status}</span>
+                        </td>
+                        <td className="mra-num-col">{row.bookings}</td>
+                        <td className="mra-num-col">{row.bookedHours}</td>
+                        <td className="mra-num-col">
+                          <div className="mra-util-cell">
+                            <strong>{row.utilisation}%</strong>
+                            <div className="mra-util-track"><span style={{ width: `${row.utilisation}%` }} /></div>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td className="mr-adm-empty-row" colSpan={5}>No vehicles match the active hub filter.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
+
         {activeReport === "Customer Report" && (
-          <div className="mr-adm-table-wrap"><table className="mr-adm-table">
-            <thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>KYC</th><th>BOOKINGS</th><th>NET PAID</th></tr></thead>
-            <tbody>{customerRows.length ? customerRows.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.email || "—"}</td><td>{row.kyc}</td><td>{row.bookings}</td><td>{amount(row.paid)}</td></tr>) : <tr><td className="mr-adm-empty-row" colSpan={5}>No customers match the active filters.</td></tr>}</tbody>
-          </table></div>
+          <div className="mr-adm-table-wrap mr-adm-table-wrap--reports">
+            <table className="mr-adm-table mr-adm-table--reports">
+              <thead>
+                <tr>
+                  <th>CUSTOMER</th>
+                  <th>EMAIL</th>
+                  <th style={{ textAlign: "center" }}>KYC</th>
+                  <th className="mra-num-col">BOOKINGS</th>
+                  <th className="mra-num-col">NET PAID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedCustomerRows.length ? (
+                  pagedCustomerRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}</td>
+                      <td>{row.email || "—"}</td>
+                      <td style={{ textAlign: "center" }}>
+                        <span className={`mr-adm-pill mra-report-pill ${statusPillClass(row.kyc)}`}>{row.kyc}</span>
+                      </td>
+                      <td className="mra-num-col">{row.bookings}</td>
+                      <td className="mra-num-col"><strong>{amount(row.paid)}</strong></td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr><td className="mr-adm-empty-row" colSpan={5}>No customers match the active filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {activeRows.length > 0 && (
+          <div className="mra-pricing-pagination">
+            <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+              Showing {startIndex}–{endIndex} of {activeRows.length} records
+            </span>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         )}
       </section>
     </div>

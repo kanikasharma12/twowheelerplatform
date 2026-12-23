@@ -227,7 +227,7 @@ export default function ContactPage() {
             src="https://www.google.com/maps?q=SCO+123,+Green+Park,+Mohali&output=embed"
             width="100%"
             height="100%"
-            style={{ border: 0, display: "block", minHeight: "290px" }}
+            style={{ border: 0, display: "block", minHeight: "320px" }}
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
           />

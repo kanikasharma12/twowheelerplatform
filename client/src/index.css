@@ -798,14 +798,14 @@ code {
 }
 
 .mr-contact-map-card {
-  max-width: 1180px;
-  margin: 2.25rem auto 0;
+  width: 100%;
+  margin: 2.25rem 0 0;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 1.45fr);
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
 }
 
@@ -841,7 +841,9 @@ code {
 
 .mr-contact-map-frame-wrap {
   min-width: 0;
-  min-height: 290px;
+  min-height: 320px;
+  display: flex;
+  overflow: hidden;
   background-color: #f8fafc;
   border-left: 1px solid #e2e8f0;
 }

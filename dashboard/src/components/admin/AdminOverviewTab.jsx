@@ -228,8 +228,7 @@ export default function AdminOverviewTab({ onNavigateTab }) {
                 </div>
 
                 <div className="mr-adm-queue-right">
-                  <span className={`mr-adm-pill ${item.tone}`}>{item.pill}</span>
-                  <span className="mr-adm-chevron" aria-hidden="true">&gt;</span>
+                  <span className={`mr-adm-pill ${item.tone}`} style={{ whiteSpace: "nowrap" }}>{item.pill}</span>
                 </div>
               </button>
             ))}

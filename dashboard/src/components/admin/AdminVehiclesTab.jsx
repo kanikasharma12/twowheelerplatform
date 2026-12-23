@@ -91,22 +91,24 @@ export default function AdminVehiclesTab() {
     hubId: hubs[0]?.id || "HUB-01",
   });
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [viewTarget, setViewTarget] = useState(null);
   const [uploadError, setUploadError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (!vehicleModalOpen && !deleteTarget) return undefined;
+    if (!vehicleModalOpen && !deleteTarget && !viewTarget) return undefined;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         setVehicleModalOpen(false);
         setEditingId(null);
         setDeleteTarget(null);
+        setViewTarget(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [vehicleModalOpen, deleteTarget]);
+  }, [vehicleModalOpen, deleteTarget, viewTarget]);
 
   const updateAsset = async (key, fileOrFiles) => {
     setUploadError("");
@@ -239,7 +241,12 @@ export default function AdminVehiclesTab() {
         {vehiclesLoading && vehicles.length === 0 ? (
           <p className="mra-muted">Loading vehicles from backend...</p>
         ) : null}
-        {vehicles.map((vehicle) => (
+        {vehicles.map((vehicle) => {
+          const uploadedDocsCount = DOCUMENT_TYPES.filter(([key]) =>
+            Boolean(vehicle.documents?.[key])
+          ).length;
+
+          return (
           <article className="mr-adm-panel mra-vehicle-card" key={vehicle.id}>
             {vehicle.photos?.[0]?.dataUrl || vehicle.image ? (
               <img
@@ -259,44 +266,91 @@ export default function AdminVehiclesTab() {
                 {vehicle.retired ? "Retired" : vehicle.maintenance ? "Maintenance" : vehicle.available ? "Available" : "Booked"}
               </span>
             </div>
-            <div className="mra-doc-list">
-              {DOCUMENT_TYPES.map(([key, label]) => (
-                <div className="mra-doc-row" key={key}>
-                  <span>{label}</span>
-                  {vehicle.documents?.[key] ? (
-                    <a href={vehicle.documents[key].dataUrl} target="_blank" rel="noreferrer">
-                      {vehicle.documents[key].name}
-                    </a>
-                  ) : (
-                    <span className="mra-muted">Not uploaded</span>
-                  )}
-                </div>
-              ))}
+
+            <div className="mra-vcard-meta-row">
+              <span
+                className={`mra-docs-pill ${
+                  uploadedDocsCount === 3
+                    ? "is-complete"
+                    : uploadedDocsCount > 0
+                    ? "is-partial"
+                    : "is-empty"
+                }`}
+              >
+                Docs: {uploadedDocsCount}/3
+              </span>
+              <span className="mra-vcard-rate">
+                ₹{Number(vehicle.hourlyRate || 49)}/hr · ₹{Number(vehicle.dailyRate || 499)}/day
+              </span>
             </div>
-            {vehicle.photos?.length > 0 && (
-              <div className="mra-photo-strip">
-                {vehicle.photos.map((photo, index) => (
-                  <img src={photo.dataUrl} alt={`${vehicle.name} photo ${index + 1}`} key={`${photo.name}-${index}`} />
-                ))}
-              </div>
-            )}
-            <div className="mra-actions">
-              <button type="button" className="mr-adm-btn-secondary" onClick={() => openEditModal(vehicle)}>
-                Edit vehicle
-              </button>
+
+            <div className="mra-vehicle-actions">
               <button
                 type="button"
-                className={vehicle.retired ? "mr-adm-btn-secondary" : "mra-btn-danger"}
+                className="mra-vcard-btn mra-vcard-btn--view"
+                data-tooltip="View details"
+                title="View details"
+                aria-label={`View ${vehicle.name} details`}
+                onClick={() => setViewTarget(vehicle)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className="mra-vcard-btn mra-vcard-btn--edit"
+                data-tooltip="Edit vehicle"
+                title="Edit vehicle"
+                aria-label={`Edit ${vehicle.name}`}
+                onClick={() => openEditModal(vehicle)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                className={`mra-vcard-btn ${vehicle.retired ? "mra-vcard-btn--restore" : "mra-vcard-btn--retire"}`}
+                data-tooltip={vehicle.retired ? "Restore vehicle" : "Retire vehicle"}
+                title={vehicle.retired ? "Restore vehicle" : "Retire vehicle"}
+                aria-label={`${vehicle.retired ? "Restore" : "Retire"} ${vehicle.name}`}
                 onClick={() => retireVehicle(vehicle)}
               >
-                {vehicle.retired ? "Restore vehicle" : "Retire vehicle"}
+                {vehicle.retired ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10" />
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                )}
               </button>
-              <button type="button" className="mra-btn-danger" onClick={() => setDeleteTarget(vehicle)}>
-                Delete
+
+              <button
+                type="button"
+                className="mra-vcard-btn mra-vcard-btn--delete"
+                data-tooltip="Delete vehicle"
+                title="Delete vehicle"
+                aria-label={`Delete ${vehicle.name}`}
+                onClick={() => setDeleteTarget(vehicle)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                </svg>
               </button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </section>
 
       {/* Add / Edit Vehicle Modal */}
@@ -533,6 +587,137 @@ export default function AdminVehiclesTab() {
               </button>
               <button type="button" className="mra-btn-danger" disabled={isSaving} onClick={confirmDeleteVehicle}>
                 {isSaving ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Vehicle Details & Documents Modal */}
+      {viewTarget && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Details for ${viewTarget.name}`}
+          onClick={() => setViewTarget(null)}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{
+              maxWidth: "600px",
+              width: "100%",
+              maxHeight: "88vh",
+              display: "flex",
+              flexDirection: "column",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head">
+              <div>
+                <h3 style={{ margin: 0 }}>{viewTarget.name}</h3>
+                <div className="mr-adm-cust-phone" style={{ marginTop: "0.2rem" }}>
+                  {viewTarget.registrationNumber || "Unregistered"} · {viewTarget.category} · {viewTarget.fuelType} · {viewTarget.hubName}
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span className={`mr-adm-pill ${viewTarget.retired ? "is-slate" : viewTarget.maintenance ? "is-amber" : "is-green"}`}>
+                  {viewTarget.retired ? "Retired" : viewTarget.maintenance ? "Maintenance" : viewTarget.available ? "Available" : "Booked"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewTarget(null)}
+                  className="mr-adm-modal-close"
+                  aria-label="Close vehicle details"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.85rem 0", display: "flex", flexDirection: "column", gap: "0.95rem" }}>
+              <div className="mr-adm-modal-grid">
+                <div className="mr-adm-modal-field">
+                  <span>Brand &amp; Transmission</span>
+                  <strong>{viewTarget.brand || "MotoRide"} · {viewTarget.transmission || "Automatic"}</strong>
+                </div>
+                <div className="mr-adm-modal-field">
+                  <span>Hourly / Daily Rate</span>
+                  <strong>₹{Number(viewTarget.hourlyRate || 49)}/hr · ₹{Number(viewTarget.dailyRate || 499)}/day</strong>
+                </div>
+                <div className="mr-adm-modal-field">
+                  <span>Security Deposit</span>
+                  <strong>₹{Number(viewTarget.securityDeposit || 1000)}</strong>
+                </div>
+                <div className="mr-adm-modal-field">
+                  <span>Fuel Policy</span>
+                  <strong>{viewTarget.fuelPolicy || "Same-to-same"}</strong>
+                </div>
+              </div>
+
+              <div>
+                <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", fontWeight: 700, color: "#0f172a" }}>
+                  Compliance Documents
+                </h4>
+                <div className="mra-doc-list">
+                  {DOCUMENT_TYPES.map(([key, label]) => {
+                    const doc = viewTarget.documents?.[key];
+                    return (
+                      <div className="mra-doc-row" key={key}>
+                        <span className="mra-doc-label">
+                          {doc ? (
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          ) : (
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9" />
+                              <line x1="9" y1="12" x2="15" y2="12" />
+                            </svg>
+                          )}
+                          <span>{label}</span>
+                        </span>
+                        {doc ? (
+                          <a href={doc.dataUrl} target="_blank" rel="noreferrer">
+                            {doc.name}
+                          </a>
+                        ) : (
+                          <span className="mra-muted">Not uploaded</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {viewTarget.photos?.length > 0 && (
+                <div>
+                  <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.85rem", fontWeight: 700, color: "#0f172a" }}>
+                    Attached Photos ({viewTarget.photos.length})
+                  </h4>
+                  <div className="mra-photo-strip">
+                    {viewTarget.photos.map((photo, index) => (
+                      <img src={photo.dataUrl} alt={`${viewTarget.name} photo ${index + 1}`} key={`${photo.name}-${index}`} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mr-adm-modal-foot">
+              <button type="button" className="mr-adm-btn-secondary" onClick={() => setViewTarget(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="mr-adm-btn-primary"
+                onClick={() => {
+                  const target = viewTarget;
+                  setViewTarget(null);
+                  openEditModal(target);
+                }}
+              >
+                Edit Vehicle &amp; Docs
               </button>
             </div>
           </div>
