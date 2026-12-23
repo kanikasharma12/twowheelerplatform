@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { API_ROOT } from "../../utils/apiBase";
 import { recordAdminAudit } from "../../utils/auditLog";
@@ -6,20 +6,36 @@ import { recordAdminAudit } from "../../utils/auditLog";
 const SETTINGS_STORAGE_KEY = "motoride_admin_settings_v2";
 
 const BACKEND_KEYS = [
+  "hubAddress",
+  "primaryHubCity",
+  "hubState",
+  "hubPostalCode",
+  "hubCountry",
+  "hubLat",
+  "hubLng",
   "brandName",
   "tagline",
-  "primaryHubCity",
+  "brandLogo",
+  "supportEmail",
+  "supportPhone",
+  "websiteUrl",
+  "operatingHours",
+  "timezone",
+  "currency",
+  "dateFormat",
+  "financialYearStart",
   "defaultHourlyRate",
   "defaultDailyRate",
   "defaultSecurityDeposit",
   "defaultLateFeePerHour",
   "gracePeriodMinutes",
   "gstPercentage",
-  "supportEmail",
-  "supportPhone",
-  "operatingHours",
+  "escalationEmail",
   "requireKycBeforeRide",
   "allowInstantBooking",
+  "emailOtpEnabled",
+  "whatsappNotificationsEnabled",
+  "whatsappSenderNote",
   "maintenanceNotice",
 ];
 
@@ -64,6 +80,9 @@ const DEFAULT_SETTINGS = {
   escalationEmail: "escalations@motoride.in",
   requireKycBeforeRide: true,
   allowInstantBooking: true,
+  emailOtpEnabled: true,
+  whatsappNotificationsEnabled: false,
+  whatsappSenderNote: "",
   maintenanceNotice: "",
 
   // Preferences
@@ -104,6 +123,9 @@ const TAB_KEYS = {
     "escalationEmail",
     "requireKycBeforeRide",
     "allowInstantBooking",
+    "emailOtpEnabled",
+    "whatsappNotificationsEnabled",
+    "whatsappSenderNote",
     "maintenanceNotice",
   ],
   preferences: ["displayLanguage"],
@@ -199,22 +221,28 @@ export default function AdminSettingsTab() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [passwordModalOpen]);
 
+  const staffUserRef = useRef(staffUser);
   useEffect(() => {
-    if (!staffToken) return undefined;
-    let active = true;
-    setLoading(true);
+    staffUserRef.current = staffUser;
+  }, [staffUser]);
 
-    fetch(`${API_ROOT}/admin/settings`, {
-      headers: { Authorization: `Bearer ${staffToken}` },
-    })
-      .then(async (res) => {
+  const fetchSettings = useCallback(
+    async (signal) => {
+      if (!staffToken) return;
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_ROOT}/admin/settings`, {
+          headers: { Authorization: `Bearer ${staffToken}` },
+          signal,
+        });
         const data = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
-        return data?.settings;
-      })
-      .then((settings) => {
-        if (!active || !settings) return;
-        const cached = loadCachedSettings(staffUser);
+        if (!res.ok) {
+          throw new Error(data?.message || `HTTP ${res.status}`);
+        }
+        const settings = data?.settings;
+        if (!settings || signal?.aborted) return;
+
+        const cached = loadCachedSettings(staffUserRef.current);
         const backendPatch = {};
         for (const key of BACKEND_KEYS) {
           if (settings[key] !== undefined) {
@@ -224,23 +252,36 @@ export default function AdminSettingsTab() {
         const merged = { ...cached, ...backendPatch };
         setForm(merged);
         setSavedSnapshot(merged);
+        setFeedback((prev) => (prev.retryable ? { type: "", text: "" } : prev));
         try {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
         } catch {
           // Ignore storage quota errors
         }
-      })
-      .catch(() => {
-        // Safe fallback to cached/default settings
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } catch (err) {
+        if (err?.name === "AbortError" || signal?.aborted) return;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Could not load settings from server.";
+        setFeedback({
+          type: "error",
+          text: `Could not sync platform settings (${message}). Showing cached defaults.`,
+          retryable: true,
+        });
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [staffToken]
+  );
 
-    return () => {
-      active = false;
-    };
-  }, [staffToken, staffUser]);
+  useEffect(() => {
+    if (!staffToken) return undefined;
+    const controller = new AbortController();
+    fetchSettings(controller.signal);
+    return () => controller.abort();
+  }, [fetchSettings, staffToken]);
 
   const isGroupDirty = useMemo(() => {
     const keys = TAB_KEYS[activeTab] || [];
@@ -288,16 +329,69 @@ export default function AdminSettingsTab() {
     );
   };
 
-  const handleResetGroup = () => {
+  const handleResetGroup = async () => {
     const keys = TAB_KEYS[activeTab] || [];
-    setForm((prev) => {
-      const next = { ...prev };
-      for (const key of keys) {
-        next[key] = DEFAULT_SETTINGS[key];
+    const isBackendGroup =
+      Boolean(staffToken) && (activeTab === "location" || activeTab === "general" || activeTab === "rental");
+
+    if (!isBackendGroup) {
+      setForm((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          next[key] = DEFAULT_SETTINGS[key];
+        }
+        return next;
+      });
+      setFeedback({ type: "success", text: "Section defaults restored. Click Save to apply." });
+      return;
+    }
+
+    setSaving(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const response = await fetch(`${API_ROOT}/admin/settings/reset`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({ group: activeTab }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to reset settings (HTTP ${response.status})`);
       }
-      return next;
-    });
-    setFeedback({ type: "success", text: "Section defaults restored. Click Save to apply." });
+
+      const nextState = { ...form };
+      if (data?.settings) {
+        for (const key of BACKEND_KEYS) {
+          if (data.settings[key] !== undefined) {
+            nextState[key] = data.settings[key];
+          }
+        }
+      }
+      setForm(nextState);
+      setSavedSnapshot(nextState);
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextState));
+      } catch {
+        // Ignore storage quota errors
+      }
+      setFeedback({ type: "success", text: `Reset ${activeTab} settings to defaults.` });
+      recordAdminAudit({
+        actor: staffUser?.name || "System Admin",
+        category: "Settings",
+        action: `Reset ${activeTab} platform settings`,
+        details: "Restored schema defaults",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not reset settings on server.",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSave = async (event) => {
@@ -321,6 +415,9 @@ export default function AdminSettingsTab() {
       operatingHours: String(form.operatingHours || "").trim(),
       requireKycBeforeRide: Boolean(form.requireKycBeforeRide),
       allowInstantBooking: Boolean(form.allowInstantBooking),
+      emailOtpEnabled: Boolean(form.emailOtpEnabled),
+      whatsappNotificationsEnabled: Boolean(form.whatsappNotificationsEnabled),
+      whatsappSenderNote: String(form.whatsappSenderNote || "").trim(),
       maintenanceNotice: String(form.maintenanceNotice || "").trim(),
     };
 
@@ -330,32 +427,82 @@ export default function AdminSettingsTab() {
       // Ignore storage quota errors
     }
 
-    const shouldSyncBackend =
-      Boolean(staffToken) && (activeTab === "location" || activeTab === "general" || activeTab === "rental");
-
-    if (!shouldSyncBackend) {
+    if (activeTab === "preferences") {
       setForm(normalized);
       setSavedSnapshot(normalized);
       setSaving(false);
       setFeedback({
         type: "success",
-        text:
-          activeTab === "profile"
-            ? "Profile details saved locally."
-            : "Preferences saved locally in this browser.",
+        text: "Preferences saved locally in this browser (until i18n is enabled).",
       });
       recordAdminAudit({
         actor: staffUser?.name || "System Admin",
         category: "Settings",
-        action: `Updated ${activeTab} settings (local)`,
-        details: activeTab === "profile" ? normalized.profileName : normalized.displayLanguage,
+        action: "Updated display preferences (local)",
+        details: normalized.displayLanguage,
       });
       return;
     }
 
-    const backendPayload = {};
-    for (const key of BACKEND_KEYS) {
-      backendPayload[key] = normalized[key];
+    if (activeTab === "profile") {
+      if (!staffToken) {
+        setForm(normalized);
+        setSavedSnapshot(normalized);
+        setSaving(false);
+        setFeedback({ type: "success", text: "Profile details saved locally." });
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_ROOT}/admin/account/profile`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${staffToken}`,
+          },
+          body: JSON.stringify({
+            name: String(normalized.profileName || "").trim(),
+            phone: String(normalized.profilePhone || "").trim(),
+          }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.message || `Failed to update profile (HTTP ${response.status})`);
+        }
+        const nextState = {
+          ...normalized,
+          profileName: data?.user?.name || normalized.profileName,
+          profilePhone: data?.user?.phone || normalized.profilePhone,
+        };
+        setForm(nextState);
+        setSavedSnapshot(nextState);
+        try {
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextState));
+        } catch {
+          // Ignore storage quota errors
+        }
+        setFeedback({ type: "success", text: "Admin profile saved." });
+        recordAdminAudit({
+          actor: nextState.profileName || "System Admin",
+          category: "Settings",
+          action: "Updated admin profile",
+          details: nextState.profileEmail,
+        });
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not update admin profile.",
+        });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    const groupKeys = TAB_KEYS[activeTab] || BACKEND_KEYS;
+    const groupPayload = {};
+    for (const key of groupKeys) {
+      groupPayload[key] = normalized[key];
     }
 
     try {
@@ -365,7 +512,7 @@ export default function AdminSettingsTab() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${staffToken}`,
         },
-        body: JSON.stringify(backendPayload),
+        body: JSON.stringify({ group: activeTab, data: groupPayload }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -548,13 +695,61 @@ export default function AdminSettingsTab() {
           </div>
 
           {feedback.text && (
-            <p
-              className={feedback.type === "error" ? "mra-error" : "mra-success"}
-              role="status"
-              style={{ marginBottom: "1rem" }}
+            <div
+              className={`mra-settings-alert ${
+                feedback.type === "error" ? "is-error" : "is-success"
+              }`}
+              role={feedback.type === "error" ? "alert" : "status"}
             >
-              {feedback.text}
-            </p>
+              <div className="mra-settings-alert-main">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  style={{ flexShrink: 0 }}
+                >
+                  {feedback.type === "error" ? (
+                    <>
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                      <polyline points="22 4 12 14.01 9 11.01" />
+                    </>
+                  )}
+                </svg>
+                <span>{feedback.text}</span>
+              </div>
+              <div className="mra-settings-alert-actions">
+                {feedback.type === "error" && feedback.retryable && (
+                  <button
+                    type="button"
+                    className="mra-settings-alert-retry"
+                    onClick={() => fetchSettings()}
+                    disabled={loading}
+                  >
+                    {loading ? "Retrying..." : "Retry"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mra-settings-alert-close"
+                  aria-label="Dismiss message"
+                  onClick={() => setFeedback({ type: "", text: "" })}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
           )}
 
           {activeTab === "profile" && (
@@ -608,11 +803,12 @@ export default function AdminSettingsTab() {
                   />
                 </label>
                 <label className="mra-field">
-                  <span>Email</span>
+                  <span>Email (read-only)</span>
                   <input
                     type="email"
+                    readOnly
                     value={form.profileEmail}
-                    onChange={(e) => updateField("profileEmail", e.target.value)}
+                    style={{ backgroundColor: "#f8fafc", color: "#64748b", cursor: "not-allowed" }}
                     placeholder="admin@motoride.in"
                   />
                 </label>
@@ -626,11 +822,12 @@ export default function AdminSettingsTab() {
                   />
                 </label>
                 <label className="mra-field">
-                  <span>Role / Designation</span>
+                  <span>Role / Designation (read-only)</span>
                   <input
                     type="text"
+                    readOnly
                     value={form.profileRole}
-                    onChange={(e) => updateField("profileRole", e.target.value)}
+                    style={{ backgroundColor: "#f8fafc", color: "#64748b", cursor: "not-allowed" }}
                     placeholder="Operations Administrator"
                   />
                 </label>
@@ -645,8 +842,11 @@ export default function AdminSettingsTab() {
                 </label>
               </div>
 
-              <div className="mra-settings-divider">
-                <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
+              <div className="mra-settings-divider" style={{ paddingBottom: "0.25rem" }}>
+                <div
+                  className="mra-panel-heading"
+                  style={{ flexWrap: "wrap", alignItems: "center", gap: "12px", marginBottom: 0 }}
+                >
                   <div>
                     <h3 className="mr-adm-panel-title" style={{ fontSize: "0.96rem" }}>
                       Account Security
@@ -991,6 +1191,31 @@ export default function AdminSettingsTab() {
                     onChange={(e) => updateField("allowInstantBooking", e.target.checked)}
                   />
                   Allow instant online booking &amp; Razorpay checkout
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.emailOtpEnabled)}
+                    onChange={(e) => updateField("emailOtpEnabled", e.target.checked)}
+                  />
+                  Enable Email OTP verification for rider login
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.whatsappNotificationsEnabled)}
+                    onChange={(e) => updateField("whatsappNotificationsEnabled", e.target.checked)}
+                  />
+                  Enable WhatsApp notifications for booking &amp; handover updates
+                </label>
+                <label className="mra-field" style={{ marginTop: "0.25rem" }}>
+                  <span>WhatsApp Sender / Alert Note (Optional)</span>
+                  <input
+                    type="text"
+                    value={form.whatsappSenderNote}
+                    onChange={(e) => updateField("whatsappSenderNote", e.target.value)}
+                    placeholder="e.g. MotoRide Official WhatsApp (+91 98765 43210)"
+                  />
                 </label>
               </div>
             </div>
