@@ -7,10 +7,11 @@ export default function AccountKycPage() {
   return (
     <section
       style={{
-        maxWidth: "1050px",
-        margin: "2rem auto",
-        padding: "0 2rem",
+        width: "min(1440px, 96%)",
+        margin: "2rem auto 3rem",
+        padding: "0 1.5rem",
         textAlign: "left",
+        boxSizing: "border-box",
       }}
     >
       <h1 style={{ margin: "0 0 0.4rem", fontSize: "1.75rem", color: "#0f172a" }}>

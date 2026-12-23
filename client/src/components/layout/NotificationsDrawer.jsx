@@ -26,6 +26,8 @@ export default function NotificationsDrawer({ isOpen, onClose }) {
 
   return (
     <div
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
       style={{
         position: "absolute",
         top: "calc(100% + 0.5rem)",
@@ -38,7 +40,7 @@ export default function NotificationsDrawer({ isOpen, onClose }) {
         borderRadius: "12px",
         boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)",
         padding: "0.9rem",
-        zIndex: 60,
+        zIndex: 130,
         textAlign: "left",
       }}
     >

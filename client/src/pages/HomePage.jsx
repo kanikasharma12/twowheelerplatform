@@ -7,7 +7,7 @@
  * 6B. Pre-Footer "Ride Safe, Ride Happy!" green banner
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
@@ -65,10 +65,126 @@ export default function HomePage() {
     .slice(0, 5);
 
   const todayDate = getTodayLocalDateStr();
-  const [hubId, setHubId] = useState("");
+  const [locationQuery, setLocationQuery] = useState("");
+  const [selectedPlace, setSelectedPlace] = useState(null);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [placeSuggestions, setPlaceSuggestions] = useState([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
   const [pickupDate, setPickupDate] = useState("");
   const [dateInputActive, setDateInputActive] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const locFieldRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (locFieldRef.current && !locFieldRef.current.contains(event.target)) {
+        setSuggestionsOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setSuggestionsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    const q = locationQuery.trim();
+    if (!suggestionsOpen || q.length < 2) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setPlacesLoading(true);
+      try {
+        const res = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=30.7333&lon=76.7794`,
+          {
+            signal: controller.signal,
+            headers: { Accept: "application/json" },
+          }
+        );
+        if (!res.ok) throw new Error("Search failed");
+        const data = await res.json();
+        const features = Array.isArray(data?.features) ? data.features : [];
+        const qLower = q.toLowerCase();
+        const qTokens = qLower.split(/\s+/).filter(Boolean);
+
+        const normalized = features
+          .map((feature, index) => {
+            const props = feature?.properties || {};
+            const coords = feature?.geometry?.coordinates || [];
+            const lng = Number(coords[0]);
+            const lat = Number(coords[1]);
+            const primary =
+              props.name ||
+              props.street ||
+              props.district ||
+              props.locality ||
+              props.city ||
+              props.town ||
+              "";
+            const cityPart = props.city || props.town || props.county || "";
+            const secondaryParts = [
+              cityPart && cityPart !== primary ? cityPart : "",
+              props.state || "",
+              props.postcode || "",
+            ].filter(Boolean);
+            const secondary = secondaryParts.join(", ");
+            const fullText = `${primary} ${secondary}`.toLowerCase();
+
+            let score = 0;
+            if (props.countrycode === "IN" || props.country === "India") score += 20;
+            if (primary.toLowerCase() === qLower) score += 50;
+            else if (primary.toLowerCase().startsWith(qLower)) score += 30;
+            else if (fullText.includes(qLower)) score += 20;
+            for (const token of qTokens) {
+              if (fullText.includes(token)) score += 5;
+            }
+
+            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : props.state]
+              .filter(Boolean);
+            const label = labelParts.join(", ") || secondary || q;
+            const address = [primary, secondary].filter(Boolean).join(", ");
+
+            return {
+              id: `${props.osm_id || index}-${lat}-${lng}`,
+              primary: primary || secondary || q,
+              secondary,
+              label,
+              address,
+              lat: Number.isFinite(lat) ? lat : null,
+              lng: Number.isFinite(lng) ? lng : null,
+              score,
+            };
+          })
+          .filter((item) => Boolean(item.primary))
+          .sort((a, b) => b.score - a.score);
+
+        setPlaceSuggestions(normalized);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setPlaceSuggestions([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPlacesLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [locationQuery, suggestionsOpen]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -81,15 +197,44 @@ export default function HomePage() {
       return;
     }
     setSearchError("");
+    setSuggestionsOpen(false);
 
-    const chosenHub = hubs.find((h) => h.id === hubId) || hubs[0];
+    const trimmedQuery = locationQuery.trim();
+    const resolvedPlace = selectedPlace || (trimmedQuery ? { label: trimmedQuery, address: trimmedQuery, lat: null, lng: null } : null);
+
+    let chosenHub = hubs[0];
+    if (resolvedPlace?.lat != null && resolvedPlace?.lng != null && hubs.length > 0) {
+      chosenHub = hubs.reduce((nearest, hub) => {
+        if (typeof hub.lat !== "number" || typeof hub.lng !== "number") return nearest;
+        const dHub = Math.hypot(hub.lat - resolvedPlace.lat, hub.lng - resolvedPlace.lng);
+        const dNearest =
+          typeof nearest.lat === "number" && typeof nearest.lng === "number"
+            ? Math.hypot(nearest.lat - resolvedPlace.lat, nearest.lng - resolvedPlace.lng)
+            : Infinity;
+        return dHub < dNearest ? hub : nearest;
+      }, hubs[0]);
+    }
+
     if (chosenHub?.id) {
       booking.setSelectedHubId?.(chosenHub.id);
       booking.selectHub?.(chosenHub.id);
     }
+    booking.setAreaQuery?.("");
     booking.setPickupDate?.(pickupDate);
     booking.setDurationHours?.(Number(booking.durationHours || 3));
-    navigate("/vehicles");
+
+    const params = new URLSearchParams();
+    if (resolvedPlace?.label) params.set("loc", resolvedPlace.label);
+    if (resolvedPlace?.lat != null && resolvedPlace?.lng != null) {
+      params.set("lat", String(resolvedPlace.lat));
+      params.set("lng", String(resolvedPlace.lng));
+    }
+    const queryStr = params.toString();
+    navigate(queryStr ? `/vehicles?${queryStr}` : "/vehicles", {
+      state: resolvedPlace
+        ? { pickupLocation: resolvedPlace.label, selectedPlace: resolvedPlace }
+        : undefined,
+    });
   };
 
   const handleSelectRide = (vehicle) => {
@@ -137,7 +282,7 @@ export default function HomePage() {
             </p>
 
             <form className="mr-search-pill" onSubmit={handleSearchSubmit} noValidate>
-              <div className="mr-pill-col mr-pill-col--loc">
+              <div className="mr-pill-col mr-pill-col--loc" ref={locFieldRef}>
                 <span className="mr-pill-ico" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
                     <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
@@ -145,19 +290,90 @@ export default function HomePage() {
                   </svg>
                 </span>
                 <div className="mr-pill-text">
-                  <select
-                    aria-label="Select Location"
-                    value={hubId}
-                    onChange={(e) => setHubId(e.target.value)}
-                  >
-                    <option value="">Select Location</option>
-                    {hubs.map((hub) => (
-                      <option key={hub.id} value={hub.id}>
-                        {hub.name}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    aria-label="Search pickup location"
+                    placeholder="Search pickup location..."
+                    autoComplete="off"
+                    value={locationQuery}
+                    onFocus={() => {
+                      if (locationQuery.trim().length >= 2) {
+                        setSuggestionsOpen(true);
+                      }
+                    }}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setLocationQuery(next);
+                      setSelectedPlace(null);
+                      if (next.trim().length >= 2) {
+                        setSuggestionsOpen(true);
+                      } else {
+                        setSuggestionsOpen(false);
+                        setPlaceSuggestions([]);
+                        setPlacesLoading(false);
+                      }
+                    }}
+                  />
                 </div>
+
+                {locationQuery && (
+                  <button
+                    type="button"
+                    className="mr-pill-clear-btn"
+                    onClick={() => {
+                      setLocationQuery("");
+                      setSelectedPlace(null);
+                      setPlaceSuggestions([]);
+                      setPlacesLoading(false);
+                      setSuggestionsOpen(false);
+                    }}
+                    title="Clear location"
+                    aria-label="Clear location"
+                  >
+                    ×
+                  </button>
+                )}
+
+                {suggestionsOpen && locationQuery.trim().length >= 2 && (
+                  <div className="mr-loc-dropdown" role="listbox" aria-label="Location suggestions">
+                    {placesLoading ? (
+                      <div className="mr-loc-empty">Searching places...</div>
+                    ) : placeSuggestions.length > 0 ? (
+                      placeSuggestions.map((place) => (
+                        <button
+                          key={place.id}
+                          type="button"
+                          className="mr-loc-option"
+                          onClick={() => {
+                            setLocationQuery(place.label);
+                            setSelectedPlace({
+                              label: place.label,
+                              address: place.address,
+                              lat: place.lat,
+                              lng: place.lng,
+                            });
+                            setSuggestionsOpen(false);
+                          }}
+                        >
+                          <span className="mr-loc-opt-ico" aria-hidden="true">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+                              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                              <circle cx="12" cy="10" r="3" />
+                            </svg>
+                          </span>
+                          <span className="mr-loc-opt-text">
+                            <strong>{place.primary}</strong>
+                            {place.secondary && <small>{place.secondary}</small>}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="mr-loc-empty">
+                        No matching places found — you can still search &ldquo;{locationQuery.trim()}&rdquo;.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="mr-pill-col mr-pill-col--date">

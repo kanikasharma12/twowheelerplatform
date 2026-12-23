@@ -231,7 +231,7 @@ export default function Navbar() {
           </NavLink>
 
           <NavLink to="/contact" className={getNavLinkClass}>
-            Contact
+            Contact Us
           </NavLink>
 
           {isCustomerLoggedIn && (
@@ -257,8 +257,10 @@ export default function Navbar() {
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={profileOpen}
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   setDrawerOpen(false);
+                  setMobileMenuOpen(false);
                   setProfileOpen((prev) => !prev);
                 }}
                 className={`mr-navbar-profile-btn${profileOpen ? " is-open" : ""}`}
@@ -299,14 +301,22 @@ export default function Navbar() {
               </button>
 
               {profileOpen && (
-                <div className="mr-navbar-profile-menu" role="menu" aria-label="My Profile Menu">
+                <div
+                  className="mr-navbar-profile-menu"
+                  role="menu"
+                  aria-label="My Profile Menu"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {/* Row 1: Notifications */}
                   <button
                     type="button"
                     role="menuitem"
                     className="mr-navbar-menu-row"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setProfileOpen(false);
+                      setMobileMenuOpen(false);
                       setDrawerOpen(true);
                     }}
                   >
@@ -343,8 +353,11 @@ export default function Navbar() {
                     type="button"
                     role="menuitem"
                     className="mr-navbar-menu-row"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setProfileOpen(false);
+                      setDrawerOpen(false);
+                      setMobileMenuOpen(false);
                       navigate("/account");
                     }}
                   >
@@ -388,9 +401,11 @@ export default function Navbar() {
                     type="button"
                     role="menuitem"
                     className="mr-navbar-menu-row"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setProfileOpen(false);
                       setDrawerOpen(false);
+                      setMobileMenuOpen(false);
                       logoutUser();
                       navigate("/login");
                     }}

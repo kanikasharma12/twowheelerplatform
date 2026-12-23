@@ -10,7 +10,7 @@ const QUICK_LINKS = [
   { label: "Bikes", to: "/vehicles" },
   { label: "Pricing", to: "/pricing" },
   { label: "About", to: "/about" },
-  { label: "Contact", to: "/contact" },
+  { label: "Contact Us", to: "/contact" },
 ];
 
 const SUPPORT_LINKS = [
@@ -210,7 +210,7 @@ export default function Footer() {
       </div>
 
       <div className="mr-footer-bottom">
-        <span>Copyright © 2026 MotoRide. Designed and developed by Vibrantick Infotech Solutions.</span>
+        <span>© 2026 MotoRide | Designed and developed by Vibrantick Infotech Solutions.</span>
         <span className="mr-footer-bottom-meta">
           <span>Two-Wheeler Rentals</span>
           <span>•</span>
