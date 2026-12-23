@@ -1,43 +1,181 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { API_ROOT } from "../../utils/apiBase";
 
-const SETTINGS_STORAGE_KEY = "motoride_admin_settings_v1";
+const SETTINGS_STORAGE_KEY = "motoride_admin_settings_v2";
+
+const BACKEND_KEYS = [
+  "brandName",
+  "tagline",
+  "primaryHubCity",
+  "defaultHourlyRate",
+  "defaultDailyRate",
+  "defaultSecurityDeposit",
+  "defaultLateFeePerHour",
+  "gracePeriodMinutes",
+  "gstPercentage",
+  "supportEmail",
+  "supportPhone",
+  "operatingHours",
+  "requireKycBeforeRide",
+  "allowInstantBooking",
+  "maintenanceNotice",
+];
 
 const DEFAULT_SETTINGS = {
+  // Profile
+  profileName: "System Admin",
+  profileEmail: "admin@motoride.in",
+  profilePhone: "+91 98765 43210",
+  profileRole: "Operations Administrator",
+  profileBio: "Managing MotoRide fleet operations, rider KYC approvals, and hub availability.",
+  profileAvatar: "",
+
+  // Hub & Location
+  hubAddress: "SCO 123, Green Park, Mohali",
+  primaryHubCity: "Chandigarh",
+  hubState: "Punjab",
+  hubPostalCode: "160055",
+  hubCountry: "India",
+  hubLat: "",
+  hubLng: "",
+
+  // General (Platform)
   brandName: "MotoRide",
   tagline: "Two-Wheeler Rentals Across India",
-  primaryHubCity: "Chandigarh",
+  brandLogo: "",
+  supportPhone: "+91 98765 43210",
+  supportEmail: "ops-support@motoride.in",
+  websiteUrl: "https://twowheelerplatformwp.vercel.app",
+  operatingHours: "06:00 AM – 11:00 PM IST",
+  timezone: "Asia/Kolkata",
+  currency: "INR",
+  dateFormat: "dd/MM/yyyy",
+  financialYearStart: "April",
+
+  // Rental & KYC
   defaultHourlyRate: 49,
   defaultDailyRate: 499,
   defaultSecurityDeposit: 1000,
   defaultLateFeePerHour: 75,
   gracePeriodMinutes: 15,
   gstPercentage: 5,
-  supportEmail: "ops-support@motoride.in",
-  supportPhone: "+91 98765 43210",
-  operatingHours: "06:00 AM – 11:00 PM IST",
+  escalationEmail: "escalations@motoride.in",
   requireKycBeforeRide: true,
   allowInstantBooking: true,
   maintenanceNotice: "",
+
+  // Preferences
+  displayLanguage: "English (India)",
 };
 
-function loadCachedSettings() {
+const SETTINGS_TABS = [
+  { id: "profile", label: "Profile" },
+  { id: "location", label: "Hub & Location" },
+  { id: "general", label: "General" },
+  { id: "rental", label: "Rental & KYC" },
+  { id: "preferences", label: "Preferences" },
+];
+
+const TAB_KEYS = {
+  profile: ["profileName", "profileEmail", "profilePhone", "profileRole", "profileBio", "profileAvatar"],
+  location: ["hubAddress", "primaryHubCity", "hubState", "hubPostalCode", "hubCountry", "hubLat", "hubLng"],
+  general: [
+    "brandName",
+    "tagline",
+    "brandLogo",
+    "supportPhone",
+    "supportEmail",
+    "websiteUrl",
+    "operatingHours",
+    "timezone",
+    "currency",
+    "dateFormat",
+    "financialYearStart",
+  ],
+  rental: [
+    "defaultHourlyRate",
+    "defaultDailyRate",
+    "defaultSecurityDeposit",
+    "defaultLateFeePerHour",
+    "gracePeriodMinutes",
+    "gstPercentage",
+    "escalationEmail",
+    "requireKycBeforeRide",
+    "allowInstantBooking",
+    "maintenanceNotice",
+  ],
+  preferences: ["displayLanguage"],
+};
+
+function loadCachedSettings(staffUser) {
+  const base = {
+    ...DEFAULT_SETTINGS,
+    profileName: staffUser?.name || DEFAULT_SETTINGS.profileName,
+    profileEmail: staffUser?.email || DEFAULT_SETTINGS.profileEmail,
+  };
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!raw) return base;
+    return { ...base, ...JSON.parse(raw) };
   } catch {
-    return DEFAULT_SETTINGS;
+    return base;
+  }
+}
+
+function renderTabIcon(tabId) {
+  switch (tabId) {
+    case "profile":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      );
+    case "location":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+      );
+    case "general":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.01 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+    case "rental":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    default:
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+        </svg>
+      );
   }
 }
 
 export default function AdminSettingsTab() {
   const { staffUser, staffToken } = useAuth();
 
-  const [form, setForm] = useState(() => loadCachedSettings());
+  const [activeTab, setActiveTab] = useState("profile");
+  const [savedSnapshot, setSavedSnapshot] = useState(() => loadCachedSettings(staffUser));
+  const [form, setForm] = useState(() => loadCachedSettings(staffUser));
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [geoLoading, setGeoLoading] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -75,8 +213,16 @@ export default function AdminSettingsTab() {
       })
       .then((settings) => {
         if (!active || !settings) return;
-        const merged = { ...DEFAULT_SETTINGS, ...settings };
+        const cached = loadCachedSettings(staffUser);
+        const backendPatch = {};
+        for (const key of BACKEND_KEYS) {
+          if (settings[key] !== undefined) {
+            backendPatch[key] = settings[key];
+          }
+        }
+        const merged = { ...cached, ...backendPatch };
         setForm(merged);
+        setSavedSnapshot(merged);
         try {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
         } catch {
@@ -84,7 +230,7 @@ export default function AdminSettingsTab() {
         }
       })
       .catch(() => {
-        // Safe fallback to cached/default settings if backend endpoint is unavailable
+        // Safe fallback to cached/default settings
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -93,18 +239,73 @@ export default function AdminSettingsTab() {
     return () => {
       active = false;
     };
-  }, [staffToken]);
+  }, [staffToken, staffUser]);
+
+  const isGroupDirty = useMemo(() => {
+    const keys = TAB_KEYS[activeTab] || [];
+    return keys.some((key) => form[key] !== savedSnapshot[key]);
+  }, [activeTab, form, savedSnapshot]);
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (feedback.text) setFeedback({ type: "", text: "" });
   };
 
-  const handleSaveSettings = async (event) => {
+  const handleImageFile = (fieldKey, file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        updateField(fieldKey, reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDetectCoordinates = () => {
+    if (!navigator.geolocation) {
+      setFeedback({ type: "error", text: "Geolocation is not supported in this browser." });
+      return;
+    }
+    setGeoLoading(true);
+    setFeedback({ type: "", text: "" });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          hubLat: pos.coords.latitude.toFixed(5),
+          hubLng: pos.coords.longitude.toFixed(5),
+        }));
+        setGeoLoading(false);
+        setFeedback({ type: "success", text: "Hub coordinates detected. Click Save Location to store them." });
+      },
+      () => {
+        setGeoLoading(false);
+        setFeedback({ type: "error", text: "Location permission denied or unavailable." });
+      },
+      { timeout: 8000 }
+    );
+  };
+
+  const handleResetGroup = () => {
+    const keys = TAB_KEYS[activeTab] || [];
+    setForm((prev) => {
+      const next = { ...prev };
+      for (const key of keys) {
+        next[key] = DEFAULT_SETTINGS[key];
+      }
+      return next;
+    });
+    setFeedback({ type: "success", text: "Section defaults restored. Click Save to apply." });
+  };
+
+  const handleSave = async (event) => {
     event.preventDefault();
     setFeedback({ type: "", text: "" });
     setSaving(true);
 
-    const payload = {
+    const normalized = {
+      ...form,
       brandName: String(form.brandName || "").trim() || "MotoRide",
       tagline: String(form.tagline || "").trim(),
       primaryHubCity: String(form.primaryHubCity || "").trim() || "Chandigarh",
@@ -123,15 +324,31 @@ export default function AdminSettingsTab() {
     };
 
     try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
     } catch {
       // Ignore storage quota errors
     }
 
-    if (!staffToken) {
+    const shouldSyncBackend =
+      Boolean(staffToken) && (activeTab === "location" || activeTab === "general" || activeTab === "rental");
+
+    if (!shouldSyncBackend) {
+      setForm(normalized);
+      setSavedSnapshot(normalized);
       setSaving(false);
-      setFeedback({ type: "success", text: "Settings saved locally." });
+      setFeedback({
+        type: "success",
+        text:
+          activeTab === "profile"
+            ? "Profile details saved locally."
+            : "Preferences saved locally in this browser.",
+      });
       return;
+    }
+
+    const backendPayload = {};
+    for (const key of BACKEND_KEYS) {
+      backendPayload[key] = normalized[key];
     }
 
     try {
@@ -141,22 +358,32 @@ export default function AdminSettingsTab() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${staffToken}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(backendPayload),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(data?.message || `Failed to save settings (HTTP ${response.status})`);
       }
+
+      const nextState = { ...normalized };
       if (data?.settings) {
-        const merged = { ...DEFAULT_SETTINGS, ...data.settings };
-        setForm(merged);
-        try {
-          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
-        } catch {
-          // Ignore storage quota errors
+        for (const key of BACKEND_KEYS) {
+          if (data.settings[key] !== undefined) {
+            nextState[key] = data.settings[key];
+          }
         }
       }
-      setFeedback({ type: "success", text: "Platform settings saved successfully." });
+      setForm(nextState);
+      setSavedSnapshot(nextState);
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextState));
+      } catch {
+        // Ignore storage quota errors
+      }
+      setFeedback({
+        type: "success",
+        text: activeTab === "location" ? "Hub & location settings saved." : "Platform settings saved successfully.",
+      });
     } catch (err) {
       setFeedback({
         type: "error",
@@ -165,11 +392,6 @@ export default function AdminSettingsTab() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleResetDefaults = () => {
-    setForm(DEFAULT_SETTINGS);
-    setFeedback({ type: "success", text: "Defaults restored in form. Click Save Settings to persist." });
   };
 
   const handlePasswordChange = async (event) => {
@@ -218,253 +440,565 @@ export default function AdminSettingsTab() {
     }
   };
 
+  const activeMeta = {
+    profile: {
+      title: "Profile & Account",
+      subtitle: "Manage administrator profile details, avatar, and account password.",
+      saveLabel: "Save Profile",
+    },
+    location: {
+      title: "Hub & Location",
+      subtitle: "Configure your primary MotoRide pickup hub address and city.",
+      saveLabel: "Save Location",
+    },
+    general: {
+      title: "General Platform",
+      subtitle: "Brand identity, helpline contacts, website, and regional formatting.",
+      saveLabel: "Save Changes",
+    },
+    rental: {
+      title: "Rental & KYC Defaults",
+      subtitle: "Set default pricing baselines, KYC enforcement, and booking buffer rules.",
+      saveLabel: "Save Changes",
+    },
+    preferences: {
+      title: "Preferences",
+      subtitle: "Configure local dashboard display preferences.",
+      saveLabel: "Save Preferences",
+    },
+  }[activeTab];
+
+  const avatarInitials = (form.profileName || "SA")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+
   return (
-    <div className="mra-stack">
-      <form className="mra-stack" onSubmit={handleSaveSettings}>
-        {/* 1. General Platform / Brand Details */}
-        <section className="mr-adm-panel">
-          <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px" }}>
+    <div className="mra-settings-layout">
+      <nav className="mra-settings-nav" aria-label="Settings sections">
+        {SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={`mra-settings-nav-btn${activeTab === tab.id ? " is-active" : ""}`}
+            onClick={() => {
+              setActiveTab(tab.id);
+              setFeedback({ type: "", text: "" });
+            }}
+          >
+            {renderTabIcon(tab.id)}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="mra-settings-content">
+        <form className="mr-adm-panel" onSubmit={handleSave}>
+          <div className="mra-settings-card-head">
             <div>
-              <h2 className="mr-adm-panel-title">General Platform &amp; Brand Details</h2>
-              <p className="mr-adm-table-sub">
-                Configure MotoRide brand identity, primary operations city, and rider-facing notices.
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                <h2 className="mr-adm-panel-title" style={{ margin: 0 }}>
+                  {activeMeta.title}
+                </h2>
+                {isGroupDirty && <span className="mra-settings-dirty-pill">Unsaved changes</span>}
+              </div>
+              <p className="mr-adm-table-sub" style={{ marginTop: "0.25rem" }}>
+                {activeMeta.subtitle}
               </p>
             </div>
+
             <div className="mra-actions">
               <button
                 type="button"
                 className="mr-adm-btn-secondary"
-                onClick={handleResetDefaults}
+                onClick={handleResetGroup}
                 disabled={saving || loading}
               >
-                Reset Defaults
+                Reset Group
               </button>
               <button
                 type="submit"
                 className="mr-adm-btn-primary"
                 disabled={saving || loading}
               >
-                {saving ? "Saving..." : "Save Settings"}
+                {saving ? "Saving..." : activeMeta.saveLabel}
               </button>
             </div>
           </div>
 
           {feedback.text && (
-            <p className={feedback.type === "error" ? "mra-error" : "mra-success"} role="status">
+            <p
+              className={feedback.type === "error" ? "mra-error" : "mra-success"}
+              role="status"
+              style={{ marginBottom: "1rem" }}
+            >
               {feedback.text}
             </p>
           )}
 
-          <div className="mra-form-grid">
-            <label className="mra-field">
-              <span>Platform / Brand Name</span>
-              <input
-                type="text"
-                required
-                value={form.brandName}
-                onChange={(e) => updateField("brandName", e.target.value)}
-                placeholder="MotoRide"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Brand Tagline</span>
-              <input
-                type="text"
-                value={form.tagline}
-                onChange={(e) => updateField("tagline", e.target.value)}
-                placeholder="Two-Wheeler Rentals Across India"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Primary Operations City</span>
-              <input
-                type="text"
-                value={form.primaryHubCity}
-                onChange={(e) => updateField("primaryHubCity", e.target.value)}
-                placeholder="Chandigarh"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Maintenance / Operational Notice (Optional)</span>
-              <input
-                type="text"
-                value={form.maintenanceNotice}
-                onChange={(e) => updateField("maintenanceNotice", e.target.value)}
-                placeholder="e.g. Sunday morning hub sanitization 6–7 AM"
-              />
-            </label>
-          </div>
-        </section>
+          {activeTab === "profile" && (
+            <div className="mra-stack">
+              <div className="mra-settings-media-row">
+                <div className="mra-settings-avatar">
+                  {form.profileAvatar ? (
+                    <img src={form.profileAvatar} alt="Admin avatar preview" />
+                  ) : (
+                    avatarInitials || "SA"
+                  )}
+                </div>
+                <div style={{ flex: "1 1 200px" }}>
+                  <strong style={{ display: "block", fontSize: "0.9rem", color: "#0f172a" }}>
+                    Admin Avatar
+                  </strong>
+                  <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+                    PNG or JPG preview stored locally for your dashboard profile.
+                  </span>
+                </div>
+                <div className="mra-actions">
+                  <label className="mr-adm-btn-secondary" style={{ cursor: "pointer" }}>
+                    Upload Photo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: "none" }}
+                      onChange={(e) => handleImageFile("profileAvatar", e.target.files?.[0])}
+                    />
+                  </label>
+                  {form.profileAvatar && (
+                    <button
+                      type="button"
+                      className="mr-adm-btn-secondary"
+                      onClick={() => updateField("profileAvatar", "")}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
 
-        {/* 2. Rental & Pricing Defaults */}
-        <section className="mr-adm-panel">
-          <div className="mra-panel-heading">
-            <div>
-              <h2 className="mr-adm-panel-title">Rental &amp; Pricing Defaults</h2>
-              <p className="mr-adm-table-sub">
-                Default rates, refundable deposit, late return penalty, grace period, and tax rules for new fleet additions.
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Full Name</span>
+                  <input
+                    type="text"
+                    value={form.profileName}
+                    onChange={(e) => updateField("profileName", e.target.value)}
+                    placeholder="System Admin"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    value={form.profileEmail}
+                    onChange={(e) => updateField("profileEmail", e.target.value)}
+                    placeholder="admin@motoride.in"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Phone</span>
+                  <input
+                    type="tel"
+                    value={form.profilePhone}
+                    onChange={(e) => updateField("profilePhone", e.target.value)}
+                    placeholder="+91 98765 43210"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Role / Designation</span>
+                  <input
+                    type="text"
+                    value={form.profileRole}
+                    onChange={(e) => updateField("profileRole", e.target.value)}
+                    placeholder="Operations Administrator"
+                  />
+                </label>
+                <label className="mra-field mra-field--full">
+                  <span>Bio</span>
+                  <textarea
+                    rows={4}
+                    value={form.profileBio}
+                    onChange={(e) => updateField("profileBio", e.target.value)}
+                    placeholder="Short admin role bio..."
+                  />
+                </label>
+              </div>
+
+              <div className="mra-settings-divider">
+                <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
+                  <div>
+                    <h3 className="mr-adm-panel-title" style={{ fontSize: "0.96rem" }}>
+                      Account Security
+                    </h3>
+                    <p className="mr-adm-table-sub">
+                      Signed in as <strong>{staffUser?.email || "admin@motoride.in"}</strong> · Role:{" "}
+                      <strong style={{ textTransform: "uppercase" }}>{staffUser?.role || "ADMIN"}</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="mr-adm-btn-secondary"
+                    onClick={() => {
+                      setPasswordFeedback({ type: "", text: "" });
+                      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+                      setPasswordModalOpen(true);
+                    }}
+                  >
+                    Change Password
+                  </button>
+                </div>
+                {passwordFeedback.type === "success" && !passwordModalOpen && (
+                  <p className="mra-success" role="status" style={{ marginTop: "0.75rem" }}>
+                    {passwordFeedback.text}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "location" && (
+            <div className="mra-stack">
+              <div className="mra-form-grid">
+                <label className="mra-field mra-field--full">
+                  <span>Default Hub Address</span>
+                  <input
+                    type="text"
+                    value={form.hubAddress}
+                    onChange={(e) => updateField("hubAddress", e.target.value)}
+                    placeholder="SCO 123, Green Park, Mohali"
+                  />
+                </label>
+              </div>
+
+              <div className="mra-settings-grid--3">
+                <label className="mra-field">
+                  <span>City</span>
+                  <input
+                    type="text"
+                    value={form.primaryHubCity}
+                    onChange={(e) => updateField("primaryHubCity", e.target.value)}
+                    placeholder="Chandigarh"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>State</span>
+                  <input
+                    type="text"
+                    value={form.hubState}
+                    onChange={(e) => updateField("hubState", e.target.value)}
+                    placeholder="Punjab"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Postal Code</span>
+                  <input
+                    type="text"
+                    value={form.hubPostalCode}
+                    onChange={(e) => updateField("hubPostalCode", e.target.value)}
+                    placeholder="160055"
+                  />
+                </label>
+              </div>
+
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Country</span>
+                  <input
+                    type="text"
+                    value={form.hubCountry}
+                    onChange={(e) => updateField("hubCountry", e.target.value)}
+                    placeholder="India"
+                  />
+                </label>
+                <div className="mra-field">
+                  <span>Coordinates</span>
+                  <div className="mra-settings-geo-box">
+                    <span style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 500 }}>
+                      {form.hubLat && form.hubLng
+                        ? `${form.hubLat}, ${form.hubLng}`
+                        : "Not detected"}
+                    </span>
+                    <button
+                      type="button"
+                      className="mr-adm-btn-secondary"
+                      style={{ height: "32px", padding: "0 0.75rem", fontSize: "0.78rem" }}
+                      onClick={handleDetectCoordinates}
+                      disabled={geoLoading}
+                    >
+                      {geoLoading ? "Detecting..." : "Detect Current Coordinates"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "general" && (
+            <div className="mra-stack">
+              <div className="mra-settings-media-row">
+                <div className="mra-settings-logo-box">
+                  {form.brandLogo ? (
+                    <img src={form.brandLogo} alt="Brand logo preview" />
+                  ) : (
+                    "MR"
+                  )}
+                </div>
+                <div style={{ flex: "1 1 200px" }}>
+                  <strong style={{ display: "block", fontSize: "0.9rem", color: "#0f172a" }}>
+                    Brand Logo
+                  </strong>
+                  <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+                    PNG, JPG, or SVG format. Stored locally for dashboard branding preview.
+                  </span>
+                </div>
+                <div className="mra-actions">
+                  <label className="mr-adm-btn-secondary" style={{ cursor: "pointer" }}>
+                    Upload Logo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/svg+xml"
+                      style={{ display: "none" }}
+                      onChange={(e) => handleImageFile("brandLogo", e.target.files?.[0])}
+                    />
+                  </label>
+                  {form.brandLogo && (
+                    <button
+                      type="button"
+                      className="mr-adm-btn-secondary"
+                      onClick={() => updateField("brandLogo", "")}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Brand Name</span>
+                  <input
+                    type="text"
+                    value={form.brandName}
+                    onChange={(e) => updateField("brandName", e.target.value)}
+                    placeholder="MotoRide"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Tagline</span>
+                  <input
+                    type="text"
+                    title={form.tagline}
+                    value={form.tagline}
+                    onChange={(e) => updateField("tagline", e.target.value)}
+                    placeholder="Two-Wheeler Rentals Across India"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Helpline Phone</span>
+                  <input
+                    type="text"
+                    value={form.supportPhone}
+                    onChange={(e) => updateField("supportPhone", e.target.value)}
+                    placeholder="+91 98765 43210"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Support Email</span>
+                  <input
+                    type="email"
+                    value={form.supportEmail}
+                    onChange={(e) => updateField("supportEmail", e.target.value)}
+                    placeholder="ops-support@motoride.in"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Website URL</span>
+                  <input
+                    type="url"
+                    title={form.websiteUrl}
+                    value={form.websiteUrl}
+                    onChange={(e) => updateField("websiteUrl", e.target.value)}
+                    placeholder="https://twowheelerplatformwp.vercel.app"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Operating Hours</span>
+                  <input
+                    type="text"
+                    value={form.operatingHours}
+                    onChange={(e) => updateField("operatingHours", e.target.value)}
+                    placeholder="06:00 AM – 11:00 PM IST"
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Timezone</span>
+                  <select
+                    value={form.timezone}
+                    onChange={(e) => updateField("timezone", e.target.value)}
+                  >
+                    <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                    <option value="UTC">UTC</option>
+                    <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Currency</span>
+                  <select
+                    value={form.currency}
+                    onChange={(e) => updateField("currency", e.target.value)}
+                  >
+                    <option value="INR">₹ (INR)</option>
+                    <option value="USD">$ (USD)</option>
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Date Format</span>
+                  <select
+                    value={form.dateFormat}
+                    onChange={(e) => updateField("dateFormat", e.target.value)}
+                  >
+                    <option value="dd/MM/yyyy">dd/MM/yyyy</option>
+                    <option value="MM/dd/yyyy">MM/dd/yyyy</option>
+                    <option value="yyyy-MM-dd">yyyy-MM-dd</option>
+                  </select>
+                </label>
+                <label className="mra-field">
+                  <span>Financial Year Start</span>
+                  <select
+                    value={form.financialYearStart}
+                    onChange={(e) => updateField("financialYearStart", e.target.value)}
+                  >
+                    <option value="April">April</option>
+                    <option value="January">January</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "rental" && (
+            <div className="mra-stack">
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Default Hourly Rate (₹)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={form.defaultHourlyRate}
+                    onChange={(e) => updateField("defaultHourlyRate", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Default Daily Rate (₹)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={form.defaultDailyRate}
+                    onChange={(e) => updateField("defaultDailyRate", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Security Deposit (₹)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.defaultSecurityDeposit}
+                    onChange={(e) => updateField("defaultSecurityDeposit", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Late Fee / Hour (₹)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.defaultLateFeePerHour}
+                    onChange={(e) => updateField("defaultLateFeePerHour", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>Booking Buffer / Grace Minutes</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.gracePeriodMinutes}
+                    onChange={(e) => updateField("gracePeriodMinutes", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field">
+                  <span>GST (%)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="28"
+                    value={form.gstPercentage}
+                    onChange={(e) => updateField("gstPercentage", e.target.value)}
+                  />
+                </label>
+                <label className="mra-field mra-field--full">
+                  <span>Support Escalation Email</span>
+                  <input
+                    type="email"
+                    value={form.escalationEmail}
+                    onChange={(e) => updateField("escalationEmail", e.target.value)}
+                    placeholder="escalations@motoride.in"
+                  />
+                </label>
+                <label className="mra-field mra-field--full">
+                  <span>Rider Maintenance Notice (Optional)</span>
+                  <input
+                    type="text"
+                    value={form.maintenanceNotice}
+                    onChange={(e) => updateField("maintenanceNotice", e.target.value)}
+                    placeholder="Optional maintenance banner for riders"
+                  />
+                </label>
+              </div>
+
+              <div className="mra-settings-divider" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.requireKycBeforeRide)}
+                    onChange={(e) => updateField("requireKycBeforeRide", e.target.checked)}
+                  />
+                  Require verified KYC before ride handover
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.allowInstantBooking)}
+                    onChange={(e) => updateField("allowInstantBooking", e.target.checked)}
+                  />
+                  Allow instant online booking &amp; Razorpay checkout
+                </label>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "preferences" && (
+            <div className="mra-stack">
+              <div style={{ maxWidth: "420px", width: "100%" }}>
+                <label className="mra-field">
+                  <span>Display Language</span>
+                  <select
+                    value={form.displayLanguage}
+                    onChange={(e) => updateField("displayLanguage", e.target.value)}
+                  >
+                    <option value="English (India)">English (India)</option>
+                    <option value="Hindi">Hindi</option>
+                    <option value="Punjabi">Punjabi</option>
+                  </select>
+                </label>
+              </div>
+              <p style={{ margin: "0.75rem 0 0", fontSize: "0.8rem", color: "#64748b" }}>
+                Note: Display language is stored locally in your browser localStorage for future localization support.
               </p>
             </div>
-          </div>
-
-          <div className="mra-form-grid">
-            <label className="mra-field">
-              <span>Default Hourly Rate (₹)</span>
-              <input
-                type="number"
-                min={1}
-                value={form.defaultHourlyRate}
-                onChange={(e) => updateField("defaultHourlyRate", Number(e.target.value))}
-              />
-            </label>
-            <label className="mra-field">
-              <span>Default Daily Rate (₹)</span>
-              <input
-                type="number"
-                min={1}
-                value={form.defaultDailyRate}
-                onChange={(e) => updateField("defaultDailyRate", Number(e.target.value))}
-              />
-            </label>
-            <label className="mra-field">
-              <span>Default Security Deposit (₹)</span>
-              <input
-                type="number"
-                min={0}
-                value={form.defaultSecurityDeposit}
-                onChange={(e) => updateField("defaultSecurityDeposit", Number(e.target.value))}
-              />
-            </label>
-            <label className="mra-field">
-              <span>Default Late Fee / Hour (₹)</span>
-              <input
-                type="number"
-                min={0}
-                value={form.defaultLateFeePerHour}
-                onChange={(e) => updateField("defaultLateFeePerHour", Number(e.target.value))}
-              />
-            </label>
-            <label className="mra-field">
-              <span>Return Grace Period (Minutes)</span>
-              <input
-                type="number"
-                min={0}
-                value={form.gracePeriodMinutes}
-                onChange={(e) => updateField("gracePeriodMinutes", Number(e.target.value))}
-              />
-            </label>
-            <label className="mra-field">
-              <span>GST (%)</span>
-              <input
-                type="number"
-                min={0}
-                max={28}
-                value={form.gstPercentage}
-                onChange={(e) => updateField("gstPercentage", Number(e.target.value))}
-              />
-            </label>
-          </div>
-        </section>
-
-        {/* 3. Support & Operations Contact */}
-        <section className="mr-adm-panel">
-          <div className="mra-panel-heading">
-            <div>
-              <h2 className="mr-adm-panel-title">Support &amp; Operations Contact</h2>
-              <p className="mr-adm-table-sub">
-                Helpdesk contact details and rider booking policy toggles.
-              </p>
-            </div>
-          </div>
-
-          <div className="mra-form-grid">
-            <label className="mra-field">
-              <span>Operations Support Email</span>
-              <input
-                type="email"
-                value={form.supportEmail}
-                onChange={(e) => updateField("supportEmail", e.target.value)}
-                placeholder="ops-support@motoride.in"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Helpline Phone</span>
-              <input
-                type="text"
-                value={form.supportPhone}
-                onChange={(e) => updateField("supportPhone", e.target.value)}
-                placeholder="+91 98765 43210"
-              />
-            </label>
-            <label className="mra-field">
-              <span>Hub Operating Hours</span>
-              <input
-                type="text"
-                value={form.operatingHours}
-                onChange={(e) => updateField("operatingHours", e.target.value)}
-                placeholder="06:00 AM – 11:00 PM IST"
-              />
-            </label>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "1.25rem",
-              marginTop: "1rem",
-              paddingTop: "0.85rem",
-              borderTop: "1px solid #e2e8f0",
-            }}
-          >
-            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={Boolean(form.requireKycBeforeRide)}
-                onChange={(e) => updateField("requireKycBeforeRide", e.target.checked)}
-              />
-              Require verified KYC before ride handover
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.86rem", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={Boolean(form.allowInstantBooking)}
-                onChange={(e) => updateField("allowInstantBooking", e.target.checked)}
-              />
-              Allow instant online booking &amp; Razorpay checkout
-            </label>
-          </div>
-        </section>
-      </form>
-
-      {/* 4. Admin Account & Security */}
-      <section className="mr-adm-panel">
-        <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
-          <div>
-            <h2 className="mr-adm-panel-title">Admin Account &amp; Security</h2>
-            <p className="mr-adm-table-sub">
-              Signed in as <strong>{staffUser?.name || "System Admin"}</strong> ({staffUser?.email || "admin@motoride.in"}) · Role:{" "}
-              <strong style={{ textTransform: "uppercase" }}>{staffUser?.role || "ADMIN"}</strong>
-            </p>
-          </div>
-          <button
-            type="button"
-            className="mr-adm-btn-primary"
-            onClick={() => {
-              setPasswordFeedback({ type: "", text: "" });
-              setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-              setPasswordModalOpen(true);
-            }}
-          >
-            Change Password
-          </button>
-        </div>
-        {passwordFeedback.type === "success" && !passwordModalOpen && (
-          <p className="mra-success" role="status" style={{ marginTop: "0.75rem" }}>
-            {passwordFeedback.text}
-          </p>
-        )}
-      </section>
+          )}
+        </form>
+      </div>
 
       {/* Change Password Modal */}
       {passwordModalOpen && (
