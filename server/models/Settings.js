@@ -33,6 +33,9 @@ const SETTINGS_DEFAULTS = {
   escalationEmail: "escalations@motoride.in",
   requireKycBeforeRide: true,
   allowInstantBooking: true,
+  emailOtpEnabled: true,
+  whatsappNotificationsEnabled: false,
+  whatsappSenderNote: "",
   maintenanceNotice: "",
 };
 
@@ -175,6 +178,19 @@ const settingsSchema = new mongoose.Schema(
     allowInstantBooking: {
       type: Boolean,
       default: SETTINGS_DEFAULTS.allowInstantBooking,
+    },
+    emailOtpEnabled: {
+      type: Boolean,
+      default: SETTINGS_DEFAULTS.emailOtpEnabled,
+    },
+    whatsappNotificationsEnabled: {
+      type: Boolean,
+      default: SETTINGS_DEFAULTS.whatsappNotificationsEnabled,
+    },
+    whatsappSenderNote: {
+      type: String,
+      default: SETTINGS_DEFAULTS.whatsappSenderNote,
+      trim: true,
     },
     maintenanceNotice: {
       type: String,

@@ -315,6 +315,9 @@ const SETTINGS_GROUPS = {
     "escalationEmail",
     "requireKycBeforeRide",
     "allowInstantBooking",
+    "emailOtpEnabled",
+    "whatsappNotificationsEnabled",
+    "whatsappSenderNote",
     "maintenanceNotice",
   ],
 };
