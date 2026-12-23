@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { API_ROOT } from "../../utils/apiBase";
+import { recordAdminAudit } from "../../utils/auditLog";
 
 const SETTINGS_STORAGE_KEY = "motoride_admin_settings_v2";
 
@@ -343,6 +344,12 @@ export default function AdminSettingsTab() {
             ? "Profile details saved locally."
             : "Preferences saved locally in this browser.",
       });
+      recordAdminAudit({
+        actor: staffUser?.name || "System Admin",
+        category: "Settings",
+        action: `Updated ${activeTab} settings (local)`,
+        details: activeTab === "profile" ? normalized.profileName : normalized.displayLanguage,
+      });
       return;
     }
 
@@ -383,6 +390,12 @@ export default function AdminSettingsTab() {
       setFeedback({
         type: "success",
         text: activeTab === "location" ? "Hub & location settings saved." : "Platform settings saved successfully.",
+      });
+      recordAdminAudit({
+        actor: staffUser?.name || "System Admin",
+        category: "Settings",
+        action: `Saved ${activeTab} platform settings`,
+        details: `Brand: ${nextState.brandName} · City: ${nextState.primaryHubCity}`,
       });
     } catch (err) {
       setFeedback({
@@ -430,6 +443,12 @@ export default function AdminSettingsTab() {
       }
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setPasswordFeedback({ type: "success", text: "Admin password updated successfully." });
+      recordAdminAudit({
+        actor: staffUser?.name || "System Admin",
+        category: "Settings",
+        action: "Updated admin account password",
+        details: staffUser?.email || "admin@motoride.in",
+      });
     } catch (err) {
       setPasswordFeedback({
         type: "error",
