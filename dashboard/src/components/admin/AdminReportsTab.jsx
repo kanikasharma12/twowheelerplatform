@@ -9,7 +9,14 @@ const REPORTS = [
   "Fleet Utilisation Report",
   "Customer Report",
 ];
-const BOOKING_STATUSES = ["All", "Confirmed", "Active", "Completed", "Cancelled"];
+const BOOKING_STATUSES = [
+  "All",
+  "Pending Payment",
+  "Confirmed",
+  "Active",
+  "Completed",
+  "Cancelled",
+];
 const PAGE_SIZES = [10, 25, 50];
 
 function inRange(date, from, until) {
@@ -76,13 +83,20 @@ export default function AdminReportsTab() {
     [rides, fromDate, untilDate, statusFilter, hubFilter]
   );
   const revenueRows = useMemo(() => filteredRides.map((ride) => {
-    const rental = Math.max(0, Number(ride.totalPaid || 0) - Number(ride.securityDeposit || 0));
+    const isPaidBooking =
+      ["Paid", "Partially Refunded", "Refunded"].includes(ride.paymentStatus) &&
+      ride.status !== "Pending Payment";
+    const paidAmount = isPaidBooking ? Number(ride.paidAmount ?? ride.totalPaid ?? 0) : 0;
+    const rental = isPaidBooking
+      ? Math.max(0, paidAmount - Number(ride.securityDeposit || 0))
+      : 0;
     const manualRefunds = (ride.paymentRefunds || [])
       .filter((refund) => refund.type === "Manual")
       .reduce((total, refund) => total + Number(refund.amount || 0), 0);
+    const rentalRefunds = Math.max(manualRefunds, Number(ride.paymentRefundedAmount || 0));
     const refunds = Number(ride.paymentRefundedAmount || 0) + Number(ride.depositSettlementRefunded || 0);
-    const collected = ["Paid", "Partially Refunded", "Refunded"].includes(ride.paymentStatus || "Paid")
-      ? Math.max(0, Number(ride.totalPaid || 0) - refunds)
+    const collected = isPaidBooking
+      ? Math.max(0, paidAmount - refunds)
       : 0;
     return {
       date: ride.pickupDate,
@@ -90,13 +104,13 @@ export default function AdminReportsTab() {
       vehicle: ride.vehicle?.name || "Vehicle",
       status: ride.status,
       rental,
-      late: Number(ride.lateFee || 0),
-      damage: Number(ride.damageDeduction || 0),
+      late: isPaidBooking ? Number(ride.lateFee || 0) : 0,
+      damage: isPaidBooking ? Number(ride.damageDeduction || 0) : 0,
       collected,
       refunds,
-      netRevenue: ride.status === "Cancelled"
+      netRevenue: !isPaidBooking || ride.status === "Cancelled"
         ? 0
-        : Math.max(0, rental + Number(ride.lateFee || 0) + Number(ride.damageDeduction || 0) - manualRefunds),
+        : Math.max(0, rental + Number(ride.lateFee || 0) + Number(ride.damageDeduction || 0) - rentalRefunds),
     };
   }), [filteredRides]);
 
@@ -134,8 +148,8 @@ export default function AdminReportsTab() {
         vehicle: ride.vehicle?.name || "Vehicle",
         hub: ride.hubName || ride.vehicle?.hubName || "—",
         status: ride.status || "Pending",
-        paymentStatus: ride.paymentStatus || "Paid",
-        totalPaid: Number(ride.totalPaid || 0),
+        paymentStatus: ride.paymentStatus || "Pending",
+        totalPaid: Number(ride.paidAmount ?? ride.totalPaid ?? 0),
       })),
     [filteredRides]
   );
@@ -168,8 +182,16 @@ export default function AdminReportsTab() {
         paid: 0,
       };
       row.bookings += 1;
-      row.paid += ["Paid", "Partially Refunded", "Refunded"].includes(ride.paymentStatus || "Paid")
-        ? Math.max(0, Number(ride.totalPaid || 0) - Number(ride.paymentRefundedAmount || 0) - Number(ride.depositSettlementRefunded || 0))
+      const isPaidCustomerRide =
+        ["Paid", "Partially Refunded", "Refunded"].includes(ride.paymentStatus) &&
+        ride.status !== "Pending Payment";
+      row.paid += isPaidCustomerRide
+        ? Math.max(
+            0,
+            Number(ride.paidAmount ?? ride.totalPaid ?? 0) -
+              Number(ride.paymentRefundedAmount || 0) -
+              Number(ride.depositSettlementRefunded || 0)
+          )
         : 0;
       rows.set(key, row);
     });
