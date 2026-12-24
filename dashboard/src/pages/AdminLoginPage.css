@@ -377,6 +377,17 @@
   gap: 0.36rem;
 }
 
+.mr-admin-input.is-invalid {
+  border-color: #ef4444;
+}
+
+.mr-admin-field-error {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #b91c1c;
+  line-height: 1.35;
+}
+
 .mr-admin-label-row {
   display: flex;
   align-items: center;

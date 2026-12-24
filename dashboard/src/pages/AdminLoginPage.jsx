@@ -25,23 +25,34 @@ export default function AdminLoginPage() {
   const [keepSignedIn, setKeepSignedIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const [helpMessage, setHelpMessage] = useState("");
 
   const handleStaffLogin = async (e) => {
     e.preventDefault();
     setHelpMessage("");
-    if (!email.trim() || !email.includes("@")) {
-      setError("Please enter a valid MotoRide admin email.");
-      return;
+    const nextErrors = { email: "", password: "" };
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      nextErrors.email = "Email is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextErrors.email = "Please enter a valid MotoRide admin email.";
     }
     if (!password) {
-      setError("Please enter your admin password.");
+      nextErrors.password = "Password is required.";
+    }
+
+    if (nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors);
+      setError("");
       return;
     }
+
+    setFieldErrors({ email: "", password: "" });
     setError("");
     setIsSubmitting(true);
     try {
-      await loginStaff({ email: email.trim(), password, keepSignedIn });
+      await loginStaff({ email: trimmedEmail, password, keepSignedIn });
       navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
@@ -231,7 +242,7 @@ export default function AdminLoginPage() {
             {error && <p className="mr-admin-error">{error}</p>}
             {helpMessage && <p className="mr-admin-info-note">{helpMessage}</p>}
 
-            <form className="mr-admin-form" onSubmit={handleStaffLogin}>
+            <form className="mr-admin-form" onSubmit={handleStaffLogin} noValidate>
               <label className="mr-admin-field">
                 <span className="mr-admin-label">Admin Work Email</span>
                 <div className="mr-admin-input-wrap">
@@ -244,12 +255,24 @@ export default function AdminLoginPage() {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: "" }));
+                      }
+                      if (error) setError("");
+                    }}
                     placeholder="Enter admin email"
-                    className="mr-admin-input"
+                    className={`mr-admin-input${fieldErrors.email ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.email)}
                     autoComplete="off"
                   />
                 </div>
+                {fieldErrors.email && (
+                  <span className="mr-admin-field-error" role="alert">
+                    {fieldErrors.email}
+                  </span>
+                )}
               </label>
 
               <div className="mr-admin-field">
@@ -281,9 +304,16 @@ export default function AdminLoginPage() {
                     id="admin-access-code"
                     type={showPassword ? "text" : "password"}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({ ...prev, password: "" }));
+                      }
+                      if (error) setError("");
+                    }}
                     placeholder="Enter password"
-                    className="mr-admin-input has-toggle"
+                    className={`mr-admin-input has-toggle${fieldErrors.password ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.password)}
                     autoComplete="new-password"
                   />
                   <button
@@ -306,6 +336,11 @@ export default function AdminLoginPage() {
                     )}
                   </button>
                 </div>
+                {fieldErrors.password && (
+                  <span className="mr-admin-field-error" role="alert">
+                    {fieldErrors.password}
+                  </span>
+                )}
               </div>
 
               <label className="mr-admin-check-row">
