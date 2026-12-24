@@ -1324,6 +1324,11 @@
     width: 100%;
   }
 
+  .mr-loc-dropdown {
+    min-width: 0;
+    width: 100%;
+  }
+
   .mr-pill-search-btn {
     width: 100%;
     justify-content: center;

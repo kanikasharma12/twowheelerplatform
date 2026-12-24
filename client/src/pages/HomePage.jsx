@@ -70,6 +70,7 @@ export default function HomePage() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [placeSuggestions, setPlaceSuggestions] = useState([]);
   const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesError, setPlacesError] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [dateInputActive, setDateInputActive] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -96,14 +97,30 @@ export default function HomePage() {
 
   useEffect(() => {
     const q = locationQuery.trim();
-    if (!suggestionsOpen || q.length < 2) {
+    if (!suggestionsOpen || q.length < 1) {
       return undefined;
     }
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setPlacesLoading(true);
-      try {
+      setPlacesError("");
+      const qLower = q.toLowerCase();
+      const qTokens = qLower.split(/\s+/).filter(Boolean);
+
+      const rankPlace = (primary, secondary, isIndia) => {
+        const fullText = `${primary} ${secondary}`.toLowerCase();
+        let score = isIndia ? 20 : 0;
+        if (primary.toLowerCase() === qLower) score += 50;
+        else if (primary.toLowerCase().startsWith(qLower)) score += 30;
+        else if (fullText.includes(qLower)) score += 20;
+        for (const token of qTokens) {
+          if (fullText.includes(token)) score += 5;
+        }
+        return score;
+      };
+
+      const fetchPhoton = async () => {
         const res = await fetch(
           `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=30.7333&lon=76.7794`,
           {
@@ -111,13 +128,10 @@ export default function HomePage() {
             headers: { Accept: "application/json" },
           }
         );
-        if (!res.ok) throw new Error("Search failed");
+        if (!res.ok) throw new Error(`Photon HTTP ${res.status}`);
         const data = await res.json();
         const features = Array.isArray(data?.features) ? data.features : [];
-        const qLower = q.toLowerCase();
-        const qTokens = qLower.split(/\s+/).filter(Boolean);
-
-        const normalized = features
+        return features
           .map((feature, index) => {
             const props = feature?.properties || {};
             const coords = feature?.geometry?.coordinates || [];
@@ -138,47 +152,109 @@ export default function HomePage() {
               props.postcode || "",
             ].filter(Boolean);
             const secondary = secondaryParts.join(", ");
-            const fullText = `${primary} ${secondary}`.toLowerCase();
-
-            let score = 0;
-            if (props.countrycode === "IN" || props.country === "India") score += 20;
-            if (primary.toLowerCase() === qLower) score += 50;
-            else if (primary.toLowerCase().startsWith(qLower)) score += 30;
-            else if (fullText.includes(qLower)) score += 20;
-            for (const token of qTokens) {
-              if (fullText.includes(token)) score += 5;
-            }
-
+            const isIndia = props.countrycode === "IN" || props.country === "India";
             const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : props.state]
               .filter(Boolean);
-            const label = labelParts.join(", ") || secondary || q;
-            const address = [primary, secondary].filter(Boolean).join(", ");
-
             return {
-              id: `${props.osm_id || index}-${lat}-${lng}`,
+              id: `photon-${props.osm_id || index}-${lat}-${lng}`,
               primary: primary || secondary || q,
               secondary,
-              label,
-              address,
+              label: labelParts.join(", ") || secondary || q,
+              address: [primary, secondary].filter(Boolean).join(", "),
               lat: Number.isFinite(lat) ? lat : null,
               lng: Number.isFinite(lng) ? lng : null,
-              score,
+              score: rankPlace(primary, secondary, isIndia),
             };
           })
-          .filter((item) => Boolean(item.primary))
-          .sort((a, b) => b.score - a.score);
+          .filter((item) => Boolean(item.primary));
+      };
 
-        setPlaceSuggestions(normalized);
+      const fetchNominatim = async () => {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=in&limit=6&addressdetails=1`,
+          {
+            signal: controller.signal,
+            headers: { Accept: "application/json" },
+          }
+        );
+        if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return [];
+        return rows
+          .map((row, index) => {
+            const addr = row?.address || {};
+            const primary =
+              row.name ||
+              addr.suburb ||
+              addr.neighbourhood ||
+              addr.road ||
+              addr.city ||
+              addr.town ||
+              addr.village ||
+              (row.display_name ? row.display_name.split(",")[0].trim() : "");
+            const cityPart = addr.city || addr.town || addr.state_district || addr.county || "";
+            const secondaryParts = [
+              cityPart && cityPart !== primary ? cityPart : "",
+              addr.state || "",
+              addr.postcode || "",
+            ].filter(Boolean);
+            const secondary = secondaryParts.join(", ");
+            const lat = Number(row.lat);
+            const lng = Number(row.lon);
+            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : addr.state]
+              .filter(Boolean);
+            return {
+              id: `nom-${row.place_id || index}-${lat}-${lng}`,
+              primary: primary || secondary || q,
+              secondary,
+              label: labelParts.join(", ") || secondary || q,
+              address: row.display_name || [primary, secondary].filter(Boolean).join(", "),
+              lat: Number.isFinite(lat) ? lat : null,
+              lng: Number.isFinite(lng) ? lng : null,
+              score: rankPlace(primary, secondary, true),
+            };
+          })
+          .filter((item) => Boolean(item.primary));
+      };
+
+      try {
+        let results = [];
+        let primaryFailed = false;
+        try {
+          results = await fetchPhoton();
+        } catch (err) {
+          if (err?.name === "AbortError") throw err;
+          primaryFailed = true;
+        }
+
+        if (results.length === 0) {
+          try {
+            const fallback = await fetchNominatim();
+            if (fallback.length > 0) results = fallback;
+          } catch (err) {
+            if (err?.name === "AbortError") throw err;
+            if (primaryFailed) {
+              throw err;
+            }
+          }
+        }
+
+        if (!controller.signal.aborted) {
+          setPlaceSuggestions(results.sort((a, b) => b.score - a.score));
+        }
       } catch (err) {
-        if (err.name !== "AbortError") {
+        if (err?.name !== "AbortError" && !controller.signal.aborted) {
           setPlaceSuggestions([]);
+          setPlacesError(
+            "Location suggestions are temporarily unavailable. You can still type any area and click Search Bikes."
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
           setPlacesLoading(false);
         }
       }
-    }, 300);
+    }, 260);
 
     return () => {
       clearTimeout(timer);
@@ -297,7 +373,7 @@ export default function HomePage() {
                     autoComplete="off"
                     value={locationQuery}
                     onFocus={() => {
-                      if (locationQuery.trim().length >= 2) {
+                      if (locationQuery.trim().length >= 1) {
                         setSuggestionsOpen(true);
                       }
                     }}
@@ -305,7 +381,8 @@ export default function HomePage() {
                       const next = e.target.value;
                       setLocationQuery(next);
                       setSelectedPlace(null);
-                      if (next.trim().length >= 2) {
+                      setPlacesError("");
+                      if (next.trim().length >= 1) {
                         setSuggestionsOpen(true);
                       } else {
                         setSuggestionsOpen(false);
@@ -324,6 +401,7 @@ export default function HomePage() {
                       setLocationQuery("");
                       setSelectedPlace(null);
                       setPlaceSuggestions([]);
+                      setPlacesError("");
                       setPlacesLoading(false);
                       setSuggestionsOpen(false);
                     }}
@@ -334,15 +412,19 @@ export default function HomePage() {
                   </button>
                 )}
 
-                {suggestionsOpen && locationQuery.trim().length >= 2 && (
+                {suggestionsOpen && locationQuery.trim().length >= 1 && (
                   <div className="mr-loc-dropdown" role="listbox" aria-label="Location suggestions">
                     {placesLoading ? (
                       <div className="mr-loc-empty">Searching places...</div>
+                    ) : placesError ? (
+                      <div className="mr-loc-empty">{placesError}</div>
                     ) : placeSuggestions.length > 0 ? (
                       placeSuggestions.map((place) => (
                         <button
                           key={place.id}
                           type="button"
+                          role="option"
+                          aria-selected={selectedPlace?.label === place.label}
                           className="mr-loc-option"
                           onClick={() => {
                             setLocationQuery(place.label);
