@@ -66,10 +66,22 @@ export const HUB_LOCATIONS = [
 ];
 
 function normalizeBackendVehicle(vehicle) {
-  const hubName = vehicle.hub || vehicle.hubName || "";
-  const matchingHub = HUB_LOCATIONS.find(
-    (hub) => hub.name.toLowerCase() === hubName.toLowerCase()
-  );
+  const hubRaw = String(vehicle.hub || vehicle.hubName || "").trim();
+  const hubLower = hubRaw.toLowerCase();
+  const matchingHub =
+    HUB_LOCATIONS.find(
+      (hub) =>
+        (vehicle.hubId && hub.id === vehicle.hubId) ||
+        hub.id.toLowerCase() === hubLower ||
+        hub.name.toLowerCase() === hubLower
+    ) ||
+    HUB_LOCATIONS.find(
+      (hub) =>
+        hubLower &&
+        (hubLower.includes(hub.area.toLowerCase()) ||
+          hub.name.toLowerCase().includes(hubLower))
+    );
+  const hubName = matchingHub?.name || hubRaw;
   const pricing = vehicle.pricing || {};
   const status = vehicle.status;
   const id = String(vehicle._id || "");
@@ -331,7 +343,7 @@ export function BookingProvider({ children }) {
   const [vehicleCatalogStatus, setVehicleCatalogStatus] = useState("loading");
   const [vehicleCatalogError, setVehicleCatalogError] = useState("");
   const [selectedVehicle, setSelectedVehicle] = useState(null);
-  const [selectedHubId, setSelectedHubId] = useState(HUB_LOCATIONS[0].id);
+  const [selectedHubId, setSelectedHubId] = useState("all");
   const [areaQuery, setAreaQuery] = useState("");
   const [maxDistanceKm, setMaxDistanceKm] = useState(10);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -534,7 +546,10 @@ export function BookingProvider({ children }) {
   }, []);
 
   const selectedHub = useMemo(
-    () => hubs.find((h) => h.id === selectedHubId) || hubs[0],
+    () =>
+      selectedHubId && selectedHubId !== "all"
+        ? hubs.find((h) => h.id === selectedHubId) || null
+        : null,
     [hubs, selectedHubId]
   );
 
@@ -827,7 +842,10 @@ export function BookingProvider({ children }) {
       const slotTime = overrides.pickupTime || pickupTime;
       const hrs = Math.max(1, Number(overrides.durationHours ?? durationHours) || 1);
       const helmets = Math.max(0, Number(overrides.helmetCount ?? helmetCount) || 0);
-      const hub = hubs.find((h) => h.id === (overrides.hubId || targetVehicle.hubId)) || selectedHub;
+      const hub =
+        hubs.find((h) => h.id === (overrides.hubId || targetVehicle.hubId)) ||
+        selectedHub ||
+        hubs[0];
 
       const availability = checkVehicleAvailability(targetVehicle, slotDate, slotTime, hrs);
       if (!availability.available) {

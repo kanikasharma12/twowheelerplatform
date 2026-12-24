@@ -124,10 +124,15 @@ export default function VehiclesPage() {
     setOnlyAvailable(false);
     setAreaQuery("");
     setMaxDistanceKm(10);
+    setSelectedHubId?.("all");
   };
 
   const filteredVehicles = useMemo(() => {
     const allowedHubIds = new Set(filteredHubs.map((h) => h.id));
+    const isAllHubs = !selectedHubId || selectedHubId === "all";
+    const activeHub = !isAllHubs
+      ? (hubs || []).find((h) => h.id === selectedHubId) || null
+      : null;
 
     const list = vehicles.filter((v) => {
       if (!isMongoObjectId(v?._id) || v.retired) return false;
@@ -150,8 +155,15 @@ export default function VehiclesPage() {
         (priceRange === "650to850" && daily >= 650 && daily <= 850) ||
         (priceRange === "over850" && daily > 850);
 
-      const hubMatch =
-        filteredHubs.length === 0 ? false : allowedHubIds.has(v.hubId);
+      const hubMatch = isAllHubs
+        ? filteredHubs.length === 0
+          ? false
+          : allowedHubIds.has(v.hubId)
+        : v.hubId === selectedHubId ||
+          (activeHub &&
+            String(v.hubName || v.hub || "")
+              .trim()
+              .toLowerCase() === activeHub.name.toLowerCase());
 
       const availMatch =
         !onlyAvailable ||
@@ -169,7 +181,9 @@ export default function VehiclesPage() {
     return [...list];
   }, [
     vehicles,
+    hubs,
     filteredHubs,
+    selectedHubId,
     selectedTypes,
     selectedCategory,
     selectedFuelType,
@@ -352,18 +366,21 @@ export default function VehiclesPage() {
               <label className="vehicles-field-label">
                 Pickup Hub ({filteredHubs.length})
                 <select
-                  value={selectedHubId}
+                  value={selectedHubId || "all"}
                   onChange={(e) => setSelectedHubId(e.target.value)}
                   className="vehicles-control"
                 >
                   {filteredHubs.length === 0 ? (
                     <option value="">No hubs within {maxDistanceKm} km</option>
                   ) : (
-                    filteredHubs.map((hub) => (
-                      <option key={hub.id} value={hub.id}>
-                        {hub.name} ({hub.distanceKm} km)
-                      </option>
-                    ))
+                    <>
+                      <option value="all">All Hubs</option>
+                      {filteredHubs.map((hub) => (
+                        <option key={hub.id} value={hub.id}>
+                          {hub.name} ({hub.distanceKm} km)
+                        </option>
+                      ))}
+                    </>
                   )}
                 </select>
               </label>
