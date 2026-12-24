@@ -72,6 +72,10 @@ export default function AdminUsersKycTab() {
 
   const handleDecision = async (rider, nextStatus) => {
     setKycError("");
+    if (nextStatus === "verified" && !rider.dlReady) {
+      setKycError("Cannot approve KYC while driving licence is pending or missing.");
+      return;
+    }
     const note =
       reviewNotes[rider.userId]?.trim() ||
       `KYC marked ${nextStatus.toUpperCase()} by ${activeRole.toUpperCase()}.`;
@@ -431,22 +435,38 @@ export default function AdminUsersKycTab() {
               <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", alignItems: "center" }}>
                 <button
                   type="button"
-                  disabled={selectedRider.kycStatusKey === "verified"}
+                  disabled={selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady}
+                  title={
+                    !selectedRider.dlReady
+                      ? "Driving licence must be submitted before KYC can be verified"
+                      : undefined
+                  }
                   onClick={() => handleDecision(selectedRider, "verified")}
                   style={{
                     height: "38px",
                     padding: "0 0.95rem",
                     borderRadius: "8px",
                     border: "none",
-                    backgroundColor: selectedRider.kycStatusKey === "verified" ? "#94a3b8" : "#16A34A",
+                    backgroundColor:
+                      selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady
+                        ? "#94a3b8"
+                        : "#16A34A",
                     color: "#ffffff",
                     fontWeight: "600",
-                    cursor: selectedRider.kycStatusKey === "verified" ? "not-allowed" : "pointer",
+                    cursor:
+                      selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady
+                        ? "not-allowed"
+                        : "pointer",
                     fontSize: "0.82rem",
-                    opacity: selectedRider.kycStatusKey === "verified" ? 0.85 : 1,
+                    opacity:
+                      selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady ? 0.85 : 1,
                   }}
                 >
-                  {selectedRider.kycStatusKey === "verified" ? "KYC Verified" : "Approve KYC"}
+                  {selectedRider.kycStatusKey === "verified"
+                    ? "KYC Verified"
+                    : !selectedRider.dlReady
+                    ? "Pending DL"
+                    : "Approve KYC"}
                 </button>
                 <button
                   type="button"

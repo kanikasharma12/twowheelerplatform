@@ -44,6 +44,14 @@ export function getAvatarTone(seed = "") {
   return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
 }
 
+export function hasApprovedDrivingLicense(rider) {
+  const dl = String(rider?.drivingLicenceNo || rider?.drivingLicenseNumber || "").trim();
+  if (!dl || dl.toLowerCase() === "dl pending") return false;
+  const dlStatus = String(rider?.dlStatus || rider?.drivingLicenseStatus || "").toLowerCase();
+  if (dlStatus && ["pending", "rejected", "missing"].includes(dlStatus)) return false;
+  return true;
+}
+
 export function getKycMeta(status = "pending") {
   const key = String(status || "pending").toLowerCase();
   return KYC_STATUS_META[key] || KYC_STATUS_META.pending;
@@ -101,6 +109,11 @@ export function buildAdminCustomerRecords(users = [], rides = []) {
       ? `${matchedRide.pickupDate || "Today"}, ${matchedRide.pickupTime || "10:00"}`
       : fallback.slot;
 
+    const dlReady = hasApprovedDrivingLicense(rider);
+    const rawKycStatusKey = String(rider.kycStatus || "pending").toLowerCase();
+    const effectiveKycStatusKey =
+      rawKycStatusKey === "verified" && !dlReady ? "pending" : rawKycStatusKey;
+
     return {
       ...rider,
       userId: rider.id,
@@ -108,8 +121,9 @@ export function buildAdminCustomerRecords(users = [], rides = []) {
       phone: rider.phone || "—",
       email: rider.email || "—",
       drivingLicenceNo: rider.drivingLicenceNo || "DL Pending",
+      dlReady,
       licenseExpiry: rider.licenseExpiry || "2028-06-30",
-      kycStatusKey: String(rider.kycStatus || "pending").toLowerCase(),
+      kycStatusKey: effectiveKycStatusKey,
       bookingId,
       assignedVehicle,
       hubName,

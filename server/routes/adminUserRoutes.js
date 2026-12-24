@@ -39,6 +39,18 @@ router.patch("/users/:id/kyc", protect, adminOnly, async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid KYC status" });
     }
 
+    const existingUser = await User.findById(req.params.id).select("drivingLicenseNumber");
+    if (!existingUser) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    if (kycStatus === "verified" && !String(existingUser.drivingLicenseNumber || "").trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot approve KYC while driving licence is pending or missing.",
+      });
+    }
+
     const updateData = {
       kycStatus,
       kycRejectionReason: kycStatus === "rejected" ? rejectionReason || "Documents unclear" : "",
@@ -47,9 +59,6 @@ router.patch("/users/:id/kyc", protect, adminOnly, async (req, res) => {
     const user = await User.findByIdAndUpdate(req.params.id, updateData, { new: true }).select(
       "-password"
     );
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
-    }
 
     res.json({ success: true, message: `KYC ${kycStatus}`, user });
   } catch (error) {
