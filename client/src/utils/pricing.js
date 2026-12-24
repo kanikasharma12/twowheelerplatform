@@ -8,6 +8,7 @@
 export const GRACE_PERIOD_MINUTES = 15;
 
 export const STANDARD_DAILY_RATE = 499;
+export const STANDARD_DAILY_KM_LIMIT = 150;
 
 export const STANDARD_PRICING_TIERS = [
   { hours: 1, price: 49, perHour: 49 },

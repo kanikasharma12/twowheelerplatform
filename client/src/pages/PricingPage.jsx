@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBooking } from "../context/BookingContext";
-import { STANDARD_DAILY_RATE, STANDARD_PRICING_TIERS } from "../utils/pricing";
+import { STANDARD_DAILY_KM_LIMIT, STANDARD_DAILY_RATE, STANDARD_PRICING_TIERS } from "../utils/pricing";
 
 const PRICING_PLANS = [
   {
@@ -19,7 +19,7 @@ const PRICING_PLANS = [
     features: [
       "Covers Scooters & Commuter Bikes at ₹499/day",
       "Premium / Touring Bikes ₹699–₹1,299/day",
-      "1 Free Helmet & 200 km/day Limit",
+      `1 Free Helmet & ${STANDARD_DAILY_KM_LIMIT} km/day Limit`,
     ],
   },
   {
