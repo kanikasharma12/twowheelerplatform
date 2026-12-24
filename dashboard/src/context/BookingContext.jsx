@@ -281,6 +281,19 @@ function normalizeBackendBooking(booking) {
     (h) => h.name.toLowerCase() === hubName.toLowerCase()
   );
 
+  const bookingTotal = Number(booking.totalAmount || 0);
+  const displayStatus = toDisplayBookingStatus(booking.status);
+  const displayPaymentStatus = toDisplayPaymentStatus(booking.payment?.status);
+  const rawPaidField = booking.payment?.amountPaid ?? booking.amountPaid;
+  const hasExplicitPaid = rawPaidField !== undefined && rawPaidField !== null && Number.isFinite(Number(rawPaidField));
+  const paidAmount = hasExplicitPaid
+    ? Math.max(0, Number(rawPaidField))
+    : (displayPaymentStatus === "Paid" || displayPaymentStatus === "Refunded") &&
+      displayStatus !== "Pending Payment"
+    ? bookingTotal
+    : 0;
+  const dueAmount = Math.max(0, bookingTotal - paidAmount);
+
   return {
     id: String(booking._id),
     _id: String(booking._id),
@@ -298,11 +311,13 @@ function normalizeBackendBooking(booking) {
     userId: String(booking.user?._id || booking.user || ""),
     rentalAmount: Number(booking.rentalAmount || 0),
     securityDeposit: Number(booking.securityDepositAmount || 0),
-    totalPaid: Number(booking.totalAmount || 0),
-    bookingTotal: Number(booking.totalAmount || 0),
-    status: toDisplayBookingStatus(booking.status),
+    totalPaid: paidAmount,
+    paidAmount,
+    dueAmount,
+    bookingTotal,
+    status: displayStatus,
     rawStatus: booking.status,
-    paymentStatus: toDisplayPaymentStatus(booking.payment?.status),
+    paymentStatus: displayPaymentStatus,
     payment: booking.payment || null,
     preRideChecklist: booking.preRideChecklist || null,
     extensionRequest: booking.extensionRequest || null,

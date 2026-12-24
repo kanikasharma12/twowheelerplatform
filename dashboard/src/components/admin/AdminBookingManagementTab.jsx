@@ -29,6 +29,30 @@ function getFilterStatus(ride, filter) {
   return filter === "All" || ride.status === filter;
 }
 
+function getBookingFinanceSummary(ride) {
+  const bookingTotal = Number(ride?.bookingTotal ?? ride?.totalPaid ?? 0);
+  const paymentStatus = String(ride?.paymentStatus || ride?.payment?.status || "").toLowerCase();
+  const isUnpaidStatus =
+    ride?.status === "Pending Payment" ||
+    paymentStatus === "pending" ||
+    paymentStatus === "unpaid" ||
+    paymentStatus === "failed";
+
+  const hasExplicitPaid =
+    ride?.paidAmount !== undefined &&
+    ride?.paidAmount !== null &&
+    Number.isFinite(Number(ride?.paidAmount));
+
+  const paidAmount = hasExplicitPaid
+    ? Math.max(0, Number(ride.paidAmount))
+    : isUnpaidStatus
+    ? 0
+    : Math.max(0, Number(ride?.totalPaid ?? bookingTotal));
+
+  const dueAmount = Math.max(0, bookingTotal - paidAmount);
+  return { bookingTotal, paidAmount, dueAmount };
+}
+
 export default function AdminBookingManagementTab() {
   const { staffUser } = useAuth();
   const {
@@ -246,9 +270,14 @@ export default function AdminBookingManagementTab() {
                     </span>
                   </td>
                   <td className="mra-booking-finance">
-                    <div>
-                      Total: ₹{Number(ride.bookingTotal ?? ride.totalPaid ?? 0).toLocaleString("en-IN")} · Paid: ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}
-                    </div>
+                    {(() => {
+                      const { bookingTotal, paidAmount, dueAmount } = getBookingFinanceSummary(ride);
+                      return (
+                        <div>
+                          Total: ₹{bookingTotal.toLocaleString("en-IN")} · Paid: ₹{paidAmount.toLocaleString("en-IN")} · Due: ₹{dueAmount.toLocaleString("en-IN")}
+                        </div>
+                      );
+                    })()}
                     <div className="mra-booking-finance-sub">
                       Deposit ({ride.depositRefund?.status || "held"}): ₹{Number(ride.securityDeposit || 0).toLocaleString("en-IN")}
                     </div>
@@ -480,12 +509,15 @@ export default function AdminBookingManagementTab() {
                 </div>
 
                 <form id="cancel-booking-form" onSubmit={cancelBooking} style={{ overflowY: "auto", margin: "0.75rem 0", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                  {ride && (
-                    <div style={{ padding: "0.75rem", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.84rem", color: "#334155" }}>
-                      <div><strong>Slot:</strong> {ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div>
-                      <div><strong>Total Paid:</strong> ₹{Number(ride.totalPaid || 0).toLocaleString("en-IN")}</div>
-                    </div>
-                  )}
+                  {ride && (() => {
+                    const { paidAmount, dueAmount } = getBookingFinanceSummary(ride);
+                    return (
+                      <div style={{ padding: "0.75rem", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.84rem", color: "#334155" }}>
+                        <div><strong>Slot:</strong> {ride.pickupDate} {ride.pickupTime} · {ride.durationHours}h</div>
+                        <div><strong>Total Paid:</strong> ₹{paidAmount.toLocaleString("en-IN")} · <strong>Due:</strong> ₹{dueAmount.toLocaleString("en-IN")}</div>
+                      </div>
+                    );
+                  })()}
                   <label className="mra-field">
                     <span>Cancellation Reason (optional)</span>
                     <textarea
