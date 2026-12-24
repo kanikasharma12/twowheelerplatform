@@ -6,8 +6,30 @@ import {
   readAdminAuditLogs,
 } from "../../utils/auditLog";
 
-const CATEGORIES = ["All", "Settings", "Reports", "Bookings", "System"];
+const CATEGORIES = [
+  "All",
+  "Settings",
+  "Reports",
+  "Bookings",
+  "Fleet",
+  "Pricing",
+  "Coupons",
+  "Payments",
+  "Support",
+  "System",
+];
 const PAGE_SIZES = [10, 25, 50];
+
+function inferAuditCategory(action = "") {
+  const act = String(action).toUpperCase();
+  if (act.includes("VEHICLE") || act.includes("MAINT") || act.includes("INSPECT")) return "Fleet";
+  if (act.includes("PRICING")) return "Pricing";
+  if (act.includes("COUPON")) return "Coupons";
+  if (act.includes("PAYMENT") || act.includes("DEPOSIT") || act.includes("REFUND")) return "Payments";
+  if (act.includes("SUPPORT")) return "Support";
+  if (act.includes("BOOKING") || act.includes("EXTENSION")) return "Bookings";
+  return "System";
+}
 
 function csvCell(value) {
   const text = String(value ?? "");
@@ -51,7 +73,7 @@ function formatTimestamp(iso) {
 }
 
 export default function AdminAuditLogsTab() {
-  const { rides } = useBooking();
+  const { rides, auditLogs } = useBooking();
   const [sessionLogs, setSessionLogs] = useState(() => readAdminAuditLogs());
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -92,13 +114,27 @@ export default function AdminAuditLogsTab() {
     return entries;
   }, [rides]);
 
+  const operationLogs = useMemo(() => {
+    return (Array.isArray(auditLogs) ? auditLogs : []).map((log, idx) => ({
+      id: log.id || `ops-${idx}`,
+      timestamp: log.createdAt || log.timestamp || "",
+      actor: log.actorRole ? String(log.actorRole).toUpperCase() : "ADMIN",
+      category: inferAuditCategory(log.action),
+      action: log.action || "SYSTEM_EVENT",
+      details: [log.targetId, log.details].filter(Boolean).join(" · "),
+      source: "Operations Feed",
+    }));
+  }, [auditLogs]);
+
   const combinedLogs = useMemo(() => {
-    return [...sessionLogs, ...bookingHistoryLogs].sort((a, b) => {
+    return [...sessionLogs, ...operationLogs, ...bookingHistoryLogs].sort((a, b) => {
       const ta = new Date(a.timestamp || 0).getTime();
       const tb = new Date(b.timestamp || 0).getTime();
-      return tb - ta;
+      const safeA = Number.isNaN(ta) ? 0 : ta;
+      const safeB = Number.isNaN(tb) ? 0 : tb;
+      return safeB - safeA;
     });
-  }, [sessionLogs, bookingHistoryLogs]);
+  }, [sessionLogs, operationLogs, bookingHistoryLogs]);
 
   const filteredLogs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -134,7 +170,7 @@ export default function AdminAuditLogsTab() {
           <div>
             <h2 className="mr-adm-panel-title">Audit Logs (Read-Only Activity Trail)</h2>
             <p className="mr-adm-table-sub">
-              Real-time session activity and loaded booking history. No backend audit-log API is configured, so historical server-wide logs are not fabricated.
+              Live operations audit trail, session activity, and loaded booking history.
             </p>
           </div>
           <div className="mra-actions">

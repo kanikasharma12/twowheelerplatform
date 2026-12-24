@@ -601,10 +601,12 @@ export function BookingProvider({ children }) {
   );
 
   const addAuditLog = useCallback((actorRole, action, targetId, details) => {
+    const now = new Date();
     setAuditLogs((prev) => [
       {
         id: `AUD-${Date.now()}-${Math.floor(Math.random() * 100)}`,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        timestamp: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        createdAt: now.toISOString(),
         actorRole: actorRole || "admin",
         action,
         targetId,
