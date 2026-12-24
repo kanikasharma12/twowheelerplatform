@@ -7,6 +7,8 @@
 
 export const GRACE_PERIOD_MINUTES = 15;
 
+export const STANDARD_DAILY_RATE = 499;
+
 export const STANDARD_PRICING_TIERS = [
   { hours: 1, price: 49, perHour: 49 },
   { hours: 2, price: 89, perHour: 44.5 },
@@ -15,7 +17,7 @@ export const STANDARD_PRICING_TIERS = [
   { hours: 6, price: 229, perHour: 38.2 },
   { hours: 8, price: 299, perHour: 37.4 },
   { hours: 12, price: 399, perHour: 33.3 },
-  { hours: 24, price: 599, perHour: 25.0 },
+  { hours: 24, price: STANDARD_DAILY_RATE, perHour: Number((STANDARD_DAILY_RATE / 24).toFixed(1)) },
 ];
 
 const BASE_ANCHOR_HOURLY_RATE = 49;

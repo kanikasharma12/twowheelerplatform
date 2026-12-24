@@ -173,10 +173,10 @@ export default function VehiclesPage() {
     });
 
     if (sortBy === "price-asc") {
-      return [...list].sort((a, b) => (a.dailyRate ?? 299) - (b.dailyRate ?? 299));
+      return [...list].sort((a, b) => (a.dailyRate ?? 499) - (b.dailyRate ?? 499));
     }
     if (sortBy === "price-desc") {
-      return [...list].sort((a, b) => (b.dailyRate ?? 299) - (a.dailyRate ?? 299));
+      return [...list].sort((a, b) => (b.dailyRate ?? 499) - (a.dailyRate ?? 499));
     }
     return [...list];
   }, [
@@ -518,7 +518,7 @@ export default function VehiclesPage() {
                 {filteredVehicles.map((vehicle) => {
                   const hubMatch = (hubs || []).find((h) => h.id === vehicle.hubId);
                   const displayHub = hubMatch || selectedHub || null;
-                  const dailyRate = Number(vehicle.dailyRate ?? 299);
+                  const dailyRate = Number(vehicle.dailyRate ?? 499);
                   const baseRental = calculateBaseRental(vehicle, durationHours);
                   const availability = checkVehicleAvailability(
                     vehicle,

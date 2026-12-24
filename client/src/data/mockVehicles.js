@@ -7,10 +7,10 @@ export const PRICING_SLABS = [
   { hours: 2, price: 89, perHour: 44.5 },
   { hours: 3, price: 129, perHour: 43 },
   { hours: 4, price: 169, perHour: 42.3 },
-  { hours: 6, price: 219, perHour: 36.5 },
-  { hours: 8, price: 259, perHour: 32.4 },
-  { hours: 12, price: 289, perHour: 24.1 },
-  { hours: 24, price: 299, perHour: 12.5 },
+  { hours: 6, price: 229, perHour: 38.2 },
+  { hours: 8, price: 299, perHour: 37.4 },
+  { hours: 12, price: 399, perHour: 33.3 },
+  { hours: 24, price: 499, perHour: 20.8 },
 ];
 
 export const PICKUP_HUBS = [

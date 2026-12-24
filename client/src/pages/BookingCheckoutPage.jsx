@@ -460,7 +460,7 @@ export default function BookingCheckoutPage() {
                 {vehicle.name}
               </div>
               <div style={{ fontSize: "0.84rem", color: "#16A34A", fontWeight: "700" }}>
-                ₹{vehicle.dailyRate ?? 299} / day • ₹{vehicle.hourlyRate ?? 49} / hr
+                ₹{vehicle.dailyRate ?? 499} / day • ₹{vehicle.hourlyRate ?? 49} / hr
               </div>
               <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "0.2rem" }}>
                 {vehicle.category} • {selectedHub?.name || "Sector 17 Plaza Hub"}

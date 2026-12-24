@@ -5,13 +5,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBooking } from "../context/BookingContext";
-import { PRICING_SLABS } from "../data/mockVehicles";
+import { STANDARD_DAILY_RATE, STANDARD_PRICING_TIERS } from "../utils/pricing";
 
 const PRICING_PLANS = [
   {
     name: "Daily Plan",
     subtitle: "Perfect for short city rides",
-    price: "₹499",
+    price: `₹${STANDARD_DAILY_RATE.toLocaleString("en-IN")}`,
     unit: "/day",
     popular: false,
     hoursPreset: 24,
@@ -104,7 +104,7 @@ export default function PricingPage() {
         </p>
 
         <div className="mr-pricing-slabs-grid">
-          {PRICING_SLABS.map((slab) => (
+          {STANDARD_PRICING_TIERS.map((slab) => (
             <button
               key={slab.hours}
               type="button"
