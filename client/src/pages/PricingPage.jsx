@@ -10,12 +10,17 @@ import { STANDARD_DAILY_RATE, STANDARD_PRICING_TIERS } from "../utils/pricing";
 const PRICING_PLANS = [
   {
     name: "Daily Plan",
-    subtitle: "Perfect for short city rides",
+    subtitle: "Scooters & commuters from ₹499/day; sports & touring up to ₹1,299/day",
+    priceLabel: "Starting from",
     price: `₹${STANDARD_DAILY_RATE.toLocaleString("en-IN")}`,
     unit: "/day",
     popular: false,
     hoursPreset: 24,
-    features: ["1 Free Helmet", "200 km/day Limit", "Well-Serviced Fleet"],
+    features: [
+      "Covers Scooters & Commuter Bikes at ₹499/day",
+      "Premium / Touring Bikes ₹699–₹1,299/day",
+      "1 Free Helmet & 200 km/day Limit",
+    ],
   },
   {
     name: "Weekly Plan",
@@ -71,6 +76,21 @@ export default function PricingPage() {
             <h2 className="mr-pricing-name">{plan.name}</h2>
             <p className="mr-pricing-desc">{plan.subtitle}</p>
 
+            {plan.priceLabel && (
+              <span
+                style={{
+                  display: "block",
+                  fontSize: "0.72rem",
+                  fontWeight: "700",
+                  letterSpacing: "0.04em",
+                  textTransform: "uppercase",
+                  color: "#15803d",
+                  marginBottom: "0.15rem",
+                }}
+              >
+                {plan.priceLabel}
+              </span>
+            )}
             <div className="mr-pricing-price-row">
               <strong className="mr-pricing-amount">{plan.price}</strong>
               <span className="mr-pricing-unit">{plan.unit}</span>
@@ -100,7 +120,7 @@ export default function PricingPage() {
       <div className="mr-pricing-slabs-box">
         <h2 className="mr-pricing-slabs-title">Hourly Rental Slabs (Starting ₹49/hr)</h2>
         <p className="mr-pricing-slabs-sub">
-          Need a scooter or bike for a few hours? Pick an hourly slab below to jump right into our fleet.
+          Need a scooter or bike for a few hours? Pick a standard hourly slab below (starting from ₹{STANDARD_DAILY_RATE}/day for scooters &amp; commuters; sports &amp; touring bikes up to ₹1,299/day).
         </p>
 
         <div className="mr-pricing-slabs-grid">
