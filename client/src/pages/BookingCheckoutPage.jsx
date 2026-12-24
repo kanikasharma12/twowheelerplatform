@@ -17,19 +17,40 @@ import CouponBox from "../components/booking/CouponBox";
 import PriceBreakdownCard from "../components/booking/PriceBreakdownCard";
 import SlotHoldTimer from "../components/booking/SlotHoldTimer";
 
+const isTokenValid = (rawToken) => {
+  if (!rawToken || typeof rawToken !== "string") return false;
+  const parts = rawToken.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const readApiResponse = async (response, fallbackMessage) => {
   let data;
   try {
     data = await response.json();
   } catch {
     if (!response.ok) {
-      throw new Error(`${fallbackMessage} (HTTP ${response.status})`);
+      const err = new Error(`${fallbackMessage} (HTTP ${response.status})`);
+      err.status = response.status;
+      throw err;
     }
     throw new Error("The server returned an invalid response.");
   }
 
   if (!response.ok) {
-    throw new Error(data?.message || data?.error || `${fallbackMessage} (HTTP ${response.status})`);
+    const err = new Error(data?.message || data?.error || `${fallbackMessage} (HTTP ${response.status})`);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
@@ -88,6 +109,7 @@ export default function BookingCheckoutPage() {
   const [riderPhone, setRiderPhone] = useState(user.phone || "");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [errorMsg, setErrorMsg] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const availability =
@@ -129,10 +151,22 @@ export default function BookingCheckoutPage() {
     }
   };
 
+  const handleAuthRequired = () => {
+    try {
+      localStorage.removeItem("token");
+    } catch {
+      // Ignore storage errors
+    }
+    auth.logoutUser?.();
+    setNeedsLogin(true);
+    setErrorMsg("Please login to confirm your booking.");
+  };
+
   const handleConfirmBooking = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrorMsg("");
+    setNeedsLogin(false);
 
     if (booking.vehicleCatalogStatus === "loading") {
       setErrorMsg("Loading vehicles from the backend. Please try again in a moment.");
@@ -158,6 +192,10 @@ export default function BookingCheckoutPage() {
     }
 
     const token = getAuthToken();
+    if (!isTokenValid(token)) {
+      handleAuthRequired();
+      return;
+    }
 
     if (!window.Razorpay) {
       setErrorMsg("Razorpay checkout failed to load. Check internet connection and index.html script.");
@@ -274,6 +312,13 @@ export default function BookingCheckoutPage() {
             });
           } catch (verifyErr) {
             setIsSubmitting(false);
+            if (
+              verifyErr?.status === 401 ||
+              /not authorized|token missing|token failed|jwt expired/i.test(verifyErr?.message || "")
+            ) {
+              handleAuthRequired();
+              return;
+            }
             setErrorMsg(
               verifyErr instanceof Error ? verifyErr.message : "Payment verification failed"
             );
@@ -291,6 +336,13 @@ export default function BookingCheckoutPage() {
       new window.Razorpay(options).open();
     } catch (err) {
       setIsSubmitting(false);
+      if (
+        err?.status === 401 ||
+        /not authorized|token missing|token failed|jwt expired/i.test(err?.message || "")
+      ) {
+        handleAuthRequired();
+        return;
+      }
       setErrorMsg(
         err instanceof Error ? err.message : "Something went wrong during checkout"
       );
@@ -641,9 +693,44 @@ export default function BookingCheckoutPage() {
           )}
 
           {errorMsg && (
-            <p style={{ margin: 0, fontSize: "0.84rem", color: "#b91c1c", fontWeight: "600" }}>
-              {errorMsg}
-            </p>
+            <div
+              role="alert"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                flexWrap: "wrap",
+                padding: needsLogin ? "0.75rem 0.9rem" : 0,
+                borderRadius: needsLogin ? "10px" : 0,
+                backgroundColor: needsLogin ? "#fef2f2" : "transparent",
+                border: needsLogin ? "1px solid #fecaca" : "none",
+                fontSize: "0.84rem",
+                color: "#b91c1c",
+                fontWeight: "600",
+              }}
+            >
+              <span>{errorMsg}</span>
+              {needsLogin && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/login", { state: { from: location } })}
+                  style={{
+                    padding: "0.42rem 0.85rem",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#16A34A",
+                    color: "#ffffff",
+                    fontSize: "0.8rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Login to Continue →
+                </button>
+              )}
+            </div>
           )}
 
           <button
