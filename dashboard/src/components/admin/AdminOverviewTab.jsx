@@ -40,24 +40,32 @@ export default function AdminOverviewTab({ onNavigateTab }) {
   const confirmedCount = rides.filter((r) => r.status === "Confirmed").length;
   const completedCount = rides.filter((r) => r.status === "Completed").length;
 
-  const grossCollected = rides.reduce((sum, r) => sum + (r.totalPaid || 0), 0);
-  const rentalRevenue = rides
-    .filter((r) => r.status !== "Cancelled")
-    .reduce(
-      (sum, r) =>
-        sum +
-        Math.max(0, (r.totalPaid || 0) - (r.securityDeposit || 0)) +
-        (r.lateFee || 0) +
-        (r.damageDeduction || 0),
-      0
-    );
+  const paidRides = rides.filter(
+    (r) =>
+      r.status !== "Cancelled" &&
+      r.status !== "Pending Payment" &&
+      ["Paid", "Partially Refunded", "Refunded"].includes(r.paymentStatus)
+  );
+  const grossCollected = paidRides.reduce((sum, r) => sum + Number(r.paidAmount ?? r.totalPaid ?? 0), 0);
+  const rentalRevenue = paidRides.reduce(
+    (sum, r) =>
+      sum +
+      Math.max(0, Number(r.paidAmount ?? r.totalPaid ?? 0) - Number(r.securityDeposit || 0)) +
+      Number(r.lateFee || 0) +
+      Number(r.damageDeduction || 0) -
+      Number(r.paymentRefundedAmount || 0),
+    0
+  );
 
-  // Fleet utilisation %: booked hours across non-cancelled rides vs 12h/day capacity
-  const bookedHours = rides
-    .filter((r) => r.status !== "Cancelled")
-    .reduce((sum, r) => sum + (r.durationHours || 0), 0);
-  const capacityHours = Math.max(1, activeFleet.length * 12);
-  const utilisationPct = Math.min(100, Math.round((bookedHours / capacityHours) * 100));
+  // Live Fleet Utilisation %: deployable (non-maintenance) bikes currently on active/overdue trips
+  const deployableCount = Math.max(0, activeFleet.length - maintenanceCount);
+  const bookedVehicleCount = activeFleet.filter((v) => !v.available && !v.maintenance).length;
+  const liveInUseCount = Math.min(
+    deployableCount,
+    Math.max(activeRentalsCount, bookedVehicleCount)
+  );
+  const utilisationPct =
+    deployableCount > 0 ? Math.min(100, Math.round((liveInUseCount / deployableCount) * 100)) : 0;
 
   const pendingKycCount = users.filter((u) => u.kycStatus === "pending").length;
   const openTicketsCount = supportTickets.filter((t) => t.status !== "Resolved").length;
@@ -174,9 +182,12 @@ export default function AdminOverviewTab({ onNavigateTab }) {
         </article>
 
         {/* 4) Fleet Utilisation */}
-        <article className="mr-adm-kpi-card">
+        <article
+          className="mr-adm-kpi-card"
+          title="Live percentage of deployable (non-maintenance) bikes currently on active or overdue trips"
+        >
           <div className="mr-adm-kpi-top">
-            <span className="mr-adm-kpi-label">Fleet Utilisation</span>
+            <span className="mr-adm-kpi-label">Live Fleet Utilisation</span>
             <span className="mr-adm-kpi-ico is-green" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="5.5" cy="17.5" r="3" />
@@ -190,12 +201,12 @@ export default function AdminOverviewTab({ onNavigateTab }) {
             <strong className="mr-adm-kpi-value">{utilisationPct}%</strong>
           </div>
           <div className="mr-adm-kpi-sub">
-            {availableCount}/{activeFleet.length} ready • {maintenanceCount} maint.
+            {liveInUseCount} on trip • {availableCount}/{activeFleet.length} ready • {maintenanceCount} maint.
           </div>
           <div className="mr-adm-progress-track" aria-hidden="true">
             <div
               className="mr-adm-progress-fill"
-              style={{ width: `${Math.max(8, utilisationPct)}%` }}
+              style={{ width: `${utilisationPct}%` }}
             />
           </div>
         </article>
