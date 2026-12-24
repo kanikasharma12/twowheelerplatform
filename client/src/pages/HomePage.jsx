@@ -12,6 +12,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
 import { handleVehicleImageError } from "../utils/imageFallback";
+import {
+  getCachedPlaces,
+  getInstantLocationMatches,
+  searchLocations,
+} from "../utils/locationSearch";
 import { isMongoObjectId } from "../utils/vehicleIds";
 import heroBannerImg from "../assets/hero-rider.jpg";
 import HomeExtraSections from "../components/home/HomeExtraSections";
@@ -101,239 +106,55 @@ export default function HomePage() {
       return undefined;
     }
 
+    const cached = getCachedPlaces(q);
+    if (cached) {
+      setPlaceSuggestions(cached);
+      setPlacesLoading(false);
+      setPlacesError("");
+      return undefined;
+    }
+
+    const instantMatches = getInstantLocationMatches(q, hubs);
+    if (instantMatches.length > 0) {
+      setPlaceSuggestions(instantMatches);
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setPlacesLoading(true);
+      if (instantMatches.length === 0) {
+        setPlacesLoading(true);
+      }
       setPlacesError("");
-      const qLower = q.toLowerCase();
-      const qTokens = qLower.split(/\s+/).filter(Boolean);
-      const numberTokens = qTokens.filter((token) => /\d/.test(token));
-      const googleMapsApiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
-
-      const rankPlace = (primary, secondary, isIndia) => {
-        const fullText = `${primary} ${secondary}`.toLowerCase();
-        let score = isIndia ? 20 : 0;
-        if (primary.toLowerCase() === qLower) score += 60;
-        else if (primary.toLowerCase().startsWith(qLower)) score += 35;
-        else if (fullText.includes(qLower)) score += 25;
-
-        for (const token of qTokens) {
-          if (fullText.includes(token)) score += 8;
-        }
-
-        if (numberTokens.length > 0) {
-          const matchedAllNumbers = numberTokens.every((numTok) => {
-            const escaped = numTok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(fullText) || fullText.includes(numTok);
-          });
-          score += matchedAllNumbers ? 60 : -100;
-        }
-
-        return score;
-      };
-
-      const fetchGooglePlaces = async () => {
-        const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": googleMapsApiKey,
-            "X-Goog-FieldMask":
-              "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat",
-          },
-          body: JSON.stringify({
-            input: q,
-            includedRegionCodes: ["in"],
-            languageCode: "en",
-          }),
-        });
-        if (!res.ok) throw new Error(`Google Places HTTP ${res.status}`);
-        const data = await res.json();
-        const suggestions = Array.isArray(data?.suggestions) ? data.suggestions : [];
-        return suggestions
-          .map((item, index) => {
-            const pred = item?.placePrediction;
-            if (!pred) return null;
-            const primary =
-              pred.structuredFormat?.mainText?.text ||
-              pred.text?.text ||
-              "";
-            const secondary = pred.structuredFormat?.secondaryText?.text || "";
-            const fullAddress =
-              pred.text?.text || [primary, secondary].filter(Boolean).join(", ");
-            return {
-              id: `gplaces-${pred.placeId || index}`,
-              placeId: pred.placeId || "",
-              primary: primary || fullAddress || q,
-              secondary,
-              label: primary && secondary ? `${primary}, ${secondary}` : fullAddress || q,
-              address: fullAddress || q,
-              lat: null,
-              lng: null,
-              score: 1000 - index,
-            };
-          })
-          .filter((item) => Boolean(item && item.primary));
-      };
-
-      const fetchPhoton = async () => {
-        const res = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=30.7333&lon=76.7794`,
-          {
-            signal: controller.signal,
-            headers: { Accept: "application/json" },
-          }
-        );
-        if (!res.ok) throw new Error(`Photon HTTP ${res.status}`);
-        const data = await res.json();
-        const features = Array.isArray(data?.features) ? data.features : [];
-        return features
-          .map((feature, index) => {
-            const props = feature?.properties || {};
-            const coords = feature?.geometry?.coordinates || [];
-            const lng = Number(coords[0]);
-            const lat = Number(coords[1]);
-            const primary =
-              props.name ||
-              props.street ||
-              props.district ||
-              props.locality ||
-              props.city ||
-              props.town ||
-              "";
-            const cityPart = props.city || props.town || props.county || "";
-            const secondaryParts = [
-              cityPart && cityPart !== primary ? cityPart : "",
-              props.state || "",
-              props.postcode || "",
-            ].filter(Boolean);
-            const secondary = secondaryParts.join(", ");
-            const isIndia = props.countrycode === "IN" || props.country === "India";
-            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : props.state]
-              .filter(Boolean);
-            return {
-              id: `photon-${props.osm_id || index}-${lat}-${lng}`,
-              primary: primary || secondary || q,
-              secondary,
-              label: labelParts.join(", ") || secondary || q,
-              address: [primary, secondary].filter(Boolean).join(", "),
-              lat: Number.isFinite(lat) ? lat : null,
-              lng: Number.isFinite(lng) ? lng : null,
-              score: rankPlace(primary, secondary, isIndia),
-            };
-          })
-          .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
-      };
-
-      const fetchNominatim = async () => {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=in&limit=6&addressdetails=1`,
-          {
-            signal: controller.signal,
-            headers: { Accept: "application/json" },
-          }
-        );
-        if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
-        const rows = await res.json();
-        if (!Array.isArray(rows)) return [];
-        return rows
-          .map((row, index) => {
-            const addr = row?.address || {};
-            const primary =
-              row.name ||
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.road ||
-              addr.city ||
-              addr.town ||
-              addr.village ||
-              (row.display_name ? row.display_name.split(",")[0].trim() : "");
-            const cityPart = addr.city || addr.town || addr.state_district || addr.county || "";
-            const secondaryParts = [
-              cityPart && cityPart !== primary ? cityPart : "",
-              addr.state || "",
-              addr.postcode || "",
-            ].filter(Boolean);
-            const secondary = secondaryParts.join(", ");
-            const lat = Number(row.lat);
-            const lng = Number(row.lon);
-            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : addr.state]
-              .filter(Boolean);
-            return {
-              id: `nom-${row.place_id || index}-${lat}-${lng}`,
-              primary: primary || secondary || q,
-              secondary,
-              label: labelParts.join(", ") || secondary || q,
-              address: row.display_name || [primary, secondary].filter(Boolean).join(", "),
-              lat: Number.isFinite(lat) ? lat : null,
-              lng: Number.isFinite(lng) ? lng : null,
-              score: rankPlace(primary, secondary, true),
-            };
-          })
-          .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
-      };
-
       try {
-        let results = [];
-        let hadProviderError = false;
-
-        if (googleMapsApiKey) {
-          try {
-            results = await fetchGooglePlaces();
-          } catch (err) {
-            if (err?.name === "AbortError") throw err;
-            hadProviderError = true;
-          }
-        }
-
-        if (results.length === 0) {
-          try {
-            results = await fetchPhoton();
-            hadProviderError = false;
-          } catch (err) {
-            if (err?.name === "AbortError") throw err;
-            hadProviderError = true;
-          }
-        }
-
-        if (results.length === 0) {
-          try {
-            const fallback = await fetchNominatim();
-            if (fallback.length > 0) {
-              results = fallback;
-            }
-            hadProviderError = false;
-          } catch (err) {
-            if (err?.name === "AbortError") throw err;
-            if (hadProviderError) {
-              throw err;
-            }
-          }
-        }
-
+        const results = await searchLocations({
+          query: q,
+          hubs,
+          signal: controller.signal,
+        });
         if (!controller.signal.aborted) {
-          setPlaceSuggestions(results.sort((a, b) => b.score - a.score));
+          setPlaceSuggestions(results);
         }
       } catch (err) {
-        if (err?.name !== "AbortError" && !controller.signal.aborted) {
-          setPlaceSuggestions([]);
-          setPlacesError(
-            "Location suggestions are temporarily unavailable. You can still type any area and click Search Bikes."
-          );
+        if (!controller.signal.aborted && err?.name !== "AbortError") {
+          setPlaceSuggestions(instantMatches);
+          if (instantMatches.length === 0) {
+            setPlacesError(
+              "No places found right now — try again or search any city directly."
+            );
+          }
         }
       } finally {
         if (!controller.signal.aborted) {
           setPlacesLoading(false);
         }
       }
-    }, 250);
+    }, 260);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [locationQuery, suggestionsOpen]);
+  }, [locationQuery, suggestionsOpen, hubs]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
