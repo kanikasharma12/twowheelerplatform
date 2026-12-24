@@ -6,6 +6,7 @@ const Payment = require("../models/Payment");
 const Vehicle = require("../models/Vehicle");
 const User = require("../models/User");
 const Settings = require("../models/Settings");
+const Coupon = require("../models/Coupon");
 const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -466,6 +467,146 @@ router.put("/account/password", protect, adminOnly, async (req, res) => {
     await adminUser.save();
 
     res.json({ success: true, message: "Admin password updated successfully" });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+function parseCouponPayload(body = {}) {
+  const code = String(body.code || "").trim().toUpperCase();
+  const discountType = body.discountType === "flat" ? "flat" : "percent";
+  const value = Number(body.value);
+  const minBookingValue = Number(body.minBookingValue || 0);
+  const maxDiscount =
+    body.maxDiscount === "" || body.maxDiscount === null || body.maxDiscount === undefined
+      ? null
+      : Number(body.maxDiscount);
+  const validFrom = String(body.validFrom || "").trim();
+  const validUntil = String(body.validUntil || "").trim();
+  const description = String(body.description || "").trim() || "Promotional offer";
+  const active = body.active !== undefined ? Boolean(body.active) : true;
+
+  if (!code) return { error: "Coupon code is required." };
+  if (!Number.isFinite(value) || value <= 0) {
+    return { error: "Discount value must be greater than zero." };
+  }
+  if (discountType === "percent" && value > 100) {
+    return { error: "Percentage discounts cannot exceed 100%." };
+  }
+  if (validFrom && validUntil && validFrom > validUntil) {
+    return { error: "The end date must be on or after the start date." };
+  }
+  if (!Number.isFinite(minBookingValue) || minBookingValue < 0) {
+    return { error: "Minimum booking value must be a non-negative amount." };
+  }
+  if (maxDiscount !== null && (!Number.isFinite(maxDiscount) || maxDiscount < 0)) {
+    return { error: "Maximum discount must be a non-negative amount." };
+  }
+
+  return {
+    data: {
+      code,
+      discountType,
+      value,
+      maxDiscount,
+      minBookingValue,
+      validFrom,
+      validUntil,
+      description,
+      active,
+    },
+  };
+}
+
+// Admin: List all coupons
+router.get("/coupons", protect, adminOnly, async (req, res) => {
+  try {
+    await Coupon.ensureDefaultCoupons();
+    const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+    res.json({ success: true, count: coupons.length, coupons });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Create coupon
+router.post("/coupons", protect, adminOnly, async (req, res) => {
+  try {
+    const parsed = parseCouponPayload(req.body);
+    if (parsed.error) {
+      return res.status(400).json({ success: false, message: parsed.error });
+    }
+
+    const exists = await Coupon.findOne({ code: parsed.data.code });
+    if (exists) {
+      return res
+        .status(409)
+        .json({ success: false, message: `Coupon ${parsed.data.code} already exists.` });
+    }
+
+    const coupon = await Coupon.create(parsed.data);
+    res.status(201).json({ success: true, message: `Coupon ${coupon.code} created.`, coupon });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Update coupon
+router.put("/coupons/:code", protect, adminOnly, async (req, res) => {
+  try {
+    const targetCode = String(req.params.code || "").trim().toUpperCase();
+    const existing = await Coupon.findOne({ code: targetCode });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Coupon not found." });
+    }
+
+    const parsed = parseCouponPayload({ ...req.body, code: req.body?.code || targetCode });
+    if (parsed.error) {
+      return res.status(400).json({ success: false, message: parsed.error });
+    }
+
+    if (parsed.data.code !== targetCode) {
+      const conflict = await Coupon.findOne({ code: parsed.data.code });
+      if (conflict) {
+        return res
+          .status(409)
+          .json({ success: false, message: `Coupon ${parsed.data.code} already exists.` });
+      }
+    }
+
+    Object.assign(existing, parsed.data);
+    await existing.save();
+    res.json({ success: true, message: `Coupon ${existing.code} updated.`, coupon: existing });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Toggle coupon active status
+router.patch("/coupons/:code/toggle", protect, adminOnly, async (req, res) => {
+  try {
+    const targetCode = String(req.params.code || "").trim().toUpperCase();
+    const coupon = await Coupon.findOne({ code: targetCode });
+    if (!coupon) {
+      return res.status(404).json({ success: false, message: "Coupon not found." });
+    }
+    coupon.active = !coupon.active;
+    await coupon.save();
+    res.json({ success: true, message: `Coupon ${coupon.code} updated.`, coupon });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Delete coupon
+router.delete("/coupons/:code", protect, adminOnly, async (req, res) => {
+  try {
+    const targetCode = String(req.params.code || "").trim().toUpperCase();
+    const deleted = await Coupon.findOneAndDelete({ code: targetCode });
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Coupon not found." });
+    }
+    res.json({ success: true, message: `Coupon ${targetCode} deleted.` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

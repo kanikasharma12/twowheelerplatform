@@ -104,13 +104,13 @@ export default function AdminCouponManagementTab() {
     setEditingCode("");
   };
 
-  const submitCoupon = (event) => {
+  const submitCoupon = async (event) => {
     event.preventDefault();
     const result = editingCode
-      ? updateCoupon(editingCode, form, actorRole)
-      : addCoupon(form, actorRole);
-    if (!result.ok) {
-      setError(result.error);
+      ? await updateCoupon(editingCode, form, actorRole)
+      : await addCoupon(form, actorRole);
+    if (!result?.ok) {
+      setError(result?.error || "Failed to save coupon.");
       setMessage("");
       return;
     }
@@ -125,11 +125,16 @@ export default function AdminCouponManagementTab() {
     setModalOpen(false);
   };
 
-  const confirmDeleteCoupon = () => {
+  const confirmDeleteCoupon = async () => {
     if (!deleteTarget) return;
-    const result = deleteCoupon(deleteTarget.code, actorRole);
-    if (!result.ok) setError(result.error);
-    else setMessage(`Coupon ${deleteTarget.code} deleted.`);
+    const result = await deleteCoupon(deleteTarget.code, actorRole);
+    if (!result?.ok) {
+      setError(result?.error || "Failed to delete coupon.");
+      setMessage("");
+    } else {
+      setError("");
+      setMessage(`Coupon ${deleteTarget.code} deleted.`);
+    }
     setDeleteTarget(null);
   };
 
@@ -268,7 +273,12 @@ export default function AdminCouponManagementTab() {
                           data-tooltip={coupon.active ? "Deactivate coupon" : "Activate coupon"}
                           title={coupon.active ? "Deactivate coupon" : "Activate coupon"}
                           aria-label={`${coupon.active ? "Deactivate" : "Activate"} coupon ${coupon.code}`}
-                          onClick={() => toggleCouponStatus(coupon.code, actorRole)}
+                          onClick={async () => {
+                        const res = await toggleCouponStatus(coupon.code, actorRole);
+                        if (res && !res.ok) {
+                          setError(res.error || "Failed to update coupon status.");
+                        }
+                      }}
                         >
                           {coupon.active ? (
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -425,12 +425,25 @@ export function BookingProvider({ children }) {
     }
   }, [adminFetch, isStaffLoggedIn, staffToken]);
 
+  const refreshCoupons = useCallback(async () => {
+    if (!isStaffLoggedIn || !staffToken) return;
+    try {
+      const data = await adminFetch("/admin/coupons");
+      if (Array.isArray(data?.coupons)) {
+        setCoupons(data.coupons);
+      }
+    } catch {
+      // Keep existing coupons if endpoint is temporarily unreachable
+    }
+  }, [adminFetch, isStaffLoggedIn, staffToken]);
+
   useEffect(() => {
     if (isStaffLoggedIn && staffToken) {
       refreshVehicles();
       refreshBookings();
+      refreshCoupons();
     }
-  }, [isStaffLoggedIn, staffToken, refreshVehicles, refreshBookings]);
+  }, [isStaffLoggedIn, staffToken, refreshVehicles, refreshBookings, refreshCoupons]);
 
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(600);
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
@@ -863,7 +876,7 @@ export function BookingProvider({ children }) {
   );
 
   const addCoupon = useCallback(
-    (couponInput, actorRole = "admin") => {
+    async (couponInput, actorRole = "admin") => {
       const cleanCode = String(couponInput.code || "")
         .trim()
         .toUpperCase();
@@ -884,16 +897,18 @@ export function BookingProvider({ children }) {
         return { ok: false, error: "The end date must be on or after the start date." };
       }
       const minBookingValue = Number(couponInput.minBookingValue || 0);
-      const maxDiscount = couponInput.maxDiscount === "" || couponInput.maxDiscount == null
-        ? null
-        : Number(couponInput.maxDiscount);
+      const maxDiscount =
+        couponInput.maxDiscount === "" || couponInput.maxDiscount == null
+          ? null
+          : Number(couponInput.maxDiscount);
       if (!Number.isFinite(minBookingValue) || minBookingValue < 0) {
         return { ok: false, error: "Minimum booking value must be a non-negative amount." };
       }
       if (maxDiscount != null && (!Number.isFinite(maxDiscount) || maxDiscount < 0)) {
         return { ok: false, error: "Maximum discount must be a non-negative amount." };
       }
-      const nextCoupon = {
+
+      const payload = {
         code: cleanCode,
         discountType: couponInput.discountType === "flat" ? "flat" : "percent",
         value,
@@ -901,19 +916,31 @@ export function BookingProvider({ children }) {
         minBookingValue,
         validFrom,
         validUntil,
-        usageCount: 0,
-        active: true,
+        active: couponInput.active !== false,
         description: couponInput.description?.trim() || "Promotional offer",
       };
-      setCoupons((prev) => [nextCoupon, ...prev]);
-      addAuditLog(actorRole, "COUPON_CREATED", cleanCode, `Created coupon ${cleanCode}.`);
-      return { ok: true, coupon: nextCoupon };
+
+      try {
+        const data = await adminFetch("/admin/coupons", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        const savedCoupon = data?.coupon || { ...payload, usageCount: 0 };
+        setCoupons((prev) => [savedCoupon, ...prev]);
+        addAuditLog(actorRole, "COUPON_CREATED", cleanCode, `Created coupon ${cleanCode}.`);
+        return { ok: true, coupon: savedCoupon };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Failed to save coupon.",
+        };
+      }
     },
-    [coupons, addAuditLog]
+    [coupons, adminFetch, addAuditLog]
   );
 
   const updateCoupon = useCallback(
-    (code, updates, actorRole = "admin") => {
+    async (code, updates, actorRole = "admin") => {
       const cleanCode = String(updates.code || code).trim().toUpperCase();
       const value = Number(updates.value);
       if (!cleanCode) return { ok: false, error: "Coupon code is required." };
@@ -932,57 +959,92 @@ export function BookingProvider({ children }) {
         return { ok: false, error: "The end date must be on or after the start date." };
       }
       const minBookingValue = Number(updates.minBookingValue || 0);
-      const maxDiscount = updates.maxDiscount === "" || updates.maxDiscount == null
-        ? null
-        : Number(updates.maxDiscount);
+      const maxDiscount =
+        updates.maxDiscount === "" || updates.maxDiscount == null
+          ? null
+          : Number(updates.maxDiscount);
       if (!Number.isFinite(minBookingValue) || minBookingValue < 0) {
         return { ok: false, error: "Minimum booking value must be a non-negative amount." };
       }
       if (maxDiscount != null && (!Number.isFinite(maxDiscount) || maxDiscount < 0)) {
         return { ok: false, error: "Maximum discount must be a non-negative amount." };
       }
-      setCoupons((prev) =>
-        prev.map((coupon) =>
-          coupon.code === code
-            ? {
-                ...coupon,
-                ...updates,
-                code: cleanCode,
-                value,
-                maxDiscount,
-                minBookingValue,
-                validFrom,
-                validUntil,
-              }
-            : coupon
-        )
-      );
-      addAuditLog(actorRole, "COUPON_UPDATED", cleanCode, `Updated coupon ${cleanCode}.`);
-      return { ok: true };
+
+      const payload = {
+        ...updates,
+        code: cleanCode,
+        value,
+        maxDiscount,
+        minBookingValue,
+        validFrom,
+        validUntil,
+      };
+
+      try {
+        const data = await adminFetch(`/admin/coupons/${encodeURIComponent(code)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        const savedCoupon = data?.coupon;
+        setCoupons((prev) =>
+          prev.map((coupon) =>
+            coupon.code === code ? savedCoupon || { ...coupon, ...payload } : coupon
+          )
+        );
+        addAuditLog(actorRole, "COUPON_UPDATED", cleanCode, `Updated coupon ${cleanCode}.`);
+        return { ok: true, coupon: savedCoupon };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Failed to update coupon.",
+        };
+      }
     },
-    [coupons, addAuditLog]
+    [coupons, adminFetch, addAuditLog]
   );
 
   const deleteCoupon = useCallback(
-    (code, actorRole = "admin") => {
+    async (code, actorRole = "admin") => {
       if (!coupons.some((coupon) => coupon.code === code)) {
         return { ok: false, error: "Coupon not found." };
       }
-      setCoupons((prev) => prev.filter((coupon) => coupon.code !== code));
-      addAuditLog(actorRole, "COUPON_DELETED", code, `Deleted coupon ${code}.`);
-      return { ok: true };
+      try {
+        await adminFetch(`/admin/coupons/${encodeURIComponent(code)}`, {
+          method: "DELETE",
+        });
+        setCoupons((prev) => prev.filter((coupon) => coupon.code !== code));
+        addAuditLog(actorRole, "COUPON_DELETED", code, `Deleted coupon ${code}.`);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Failed to delete coupon.",
+        };
+      }
     },
-    [coupons, addAuditLog]
+    [coupons, adminFetch, addAuditLog]
   );
 
   const toggleCouponStatus = useCallback(
-    (code, actorRole = "admin") => {
-      setCoupons((prev) =>
-        prev.map((c) => (c.code === code ? { ...c, active: !c.active } : c))
-      );
-      addAuditLog(actorRole, "COUPON_TOGGLED", code, `Toggled active state for coupon ${code}.`);
+    async (code, actorRole = "admin") => {
+      try {
+        const data = await adminFetch(`/admin/coupons/${encodeURIComponent(code)}/toggle`, {
+          method: "PATCH",
+        });
+        const updated = data?.coupon;
+        setCoupons((prev) =>
+          prev.map((c) => (c.code === code ? updated || { ...c, active: !c.active } : c))
+        );
+        addAuditLog(actorRole, "COUPON_TOGGLED", code, `Toggled active state for coupon ${code}.`);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Failed to toggle coupon status.",
+        };
+      }
     },
-    [addAuditLog]
+    [adminFetch, addAuditLog]
   );
 
   const getPricingForVehicle = useCallback(
