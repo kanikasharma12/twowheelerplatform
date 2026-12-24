@@ -107,17 +107,74 @@ export default function HomePage() {
       setPlacesError("");
       const qLower = q.toLowerCase();
       const qTokens = qLower.split(/\s+/).filter(Boolean);
+      const numberTokens = qTokens.filter((token) => /\d/.test(token));
+      const googleMapsApiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
 
       const rankPlace = (primary, secondary, isIndia) => {
         const fullText = `${primary} ${secondary}`.toLowerCase();
         let score = isIndia ? 20 : 0;
-        if (primary.toLowerCase() === qLower) score += 50;
-        else if (primary.toLowerCase().startsWith(qLower)) score += 30;
-        else if (fullText.includes(qLower)) score += 20;
+        if (primary.toLowerCase() === qLower) score += 60;
+        else if (primary.toLowerCase().startsWith(qLower)) score += 35;
+        else if (fullText.includes(qLower)) score += 25;
+
         for (const token of qTokens) {
-          if (fullText.includes(token)) score += 5;
+          if (fullText.includes(token)) score += 8;
         }
+
+        if (numberTokens.length > 0) {
+          const matchedAllNumbers = numberTokens.every((numTok) => {
+            const escaped = numTok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(fullText) || fullText.includes(numTok);
+          });
+          score += matchedAllNumbers ? 60 : -100;
+        }
+
         return score;
+      };
+
+      const fetchGooglePlaces = async () => {
+        const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": googleMapsApiKey,
+            "X-Goog-FieldMask":
+              "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat",
+          },
+          body: JSON.stringify({
+            input: q,
+            includedRegionCodes: ["in"],
+            languageCode: "en",
+          }),
+        });
+        if (!res.ok) throw new Error(`Google Places HTTP ${res.status}`);
+        const data = await res.json();
+        const suggestions = Array.isArray(data?.suggestions) ? data.suggestions : [];
+        return suggestions
+          .map((item, index) => {
+            const pred = item?.placePrediction;
+            if (!pred) return null;
+            const primary =
+              pred.structuredFormat?.mainText?.text ||
+              pred.text?.text ||
+              "";
+            const secondary = pred.structuredFormat?.secondaryText?.text || "";
+            const fullAddress =
+              pred.text?.text || [primary, secondary].filter(Boolean).join(", ");
+            return {
+              id: `gplaces-${pred.placeId || index}`,
+              placeId: pred.placeId || "",
+              primary: primary || fullAddress || q,
+              secondary,
+              label: primary && secondary ? `${primary}, ${secondary}` : fullAddress || q,
+              address: fullAddress || q,
+              lat: null,
+              lng: null,
+              score: 1000 - index,
+            };
+          })
+          .filter((item) => Boolean(item && item.primary));
       };
 
       const fetchPhoton = async () => {
@@ -166,7 +223,7 @@ export default function HomePage() {
               score: rankPlace(primary, secondary, isIndia),
             };
           })
-          .filter((item) => Boolean(item.primary));
+          .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
       };
 
       const fetchNominatim = async () => {
@@ -214,26 +271,42 @@ export default function HomePage() {
               score: rankPlace(primary, secondary, true),
             };
           })
-          .filter((item) => Boolean(item.primary));
+          .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
       };
 
       try {
         let results = [];
-        let primaryFailed = false;
-        try {
-          results = await fetchPhoton();
-        } catch (err) {
-          if (err?.name === "AbortError") throw err;
-          primaryFailed = true;
+        let hadProviderError = false;
+
+        if (googleMapsApiKey) {
+          try {
+            results = await fetchGooglePlaces();
+          } catch (err) {
+            if (err?.name === "AbortError") throw err;
+            hadProviderError = true;
+          }
+        }
+
+        if (results.length === 0) {
+          try {
+            results = await fetchPhoton();
+            hadProviderError = false;
+          } catch (err) {
+            if (err?.name === "AbortError") throw err;
+            hadProviderError = true;
+          }
         }
 
         if (results.length === 0) {
           try {
             const fallback = await fetchNominatim();
-            if (fallback.length > 0) results = fallback;
+            if (fallback.length > 0) {
+              results = fallback;
+            }
+            hadProviderError = false;
           } catch (err) {
             if (err?.name === "AbortError") throw err;
-            if (primaryFailed) {
+            if (hadProviderError) {
               throw err;
             }
           }
@@ -254,7 +327,7 @@ export default function HomePage() {
           setPlacesLoading(false);
         }
       }
-    }, 260);
+    }, 250);
 
     return () => {
       clearTimeout(timer);
