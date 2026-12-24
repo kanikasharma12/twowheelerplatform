@@ -465,6 +465,23 @@ export default function BookingCheckoutPage() {
               <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "0.2rem" }}>
                 {vehicle.category} • {selectedHub?.name || "Sector 17 Plaza Hub"}
               </div>
+              {location.state?.tourPackage && (
+                <div
+                  style={{
+                    marginTop: "0.45rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "0.22rem 0.6rem",
+                    borderRadius: "999px",
+                    backgroundColor: "#dcfce7",
+                    color: "#15803d",
+                    fontSize: "0.75rem",
+                    fontWeight: "700",
+                  }}
+                >
+                  Tour Package: {location.state.tourPackage.title} ({location.state.tourPackage.durationLabel})
+                </div>
+              )}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>

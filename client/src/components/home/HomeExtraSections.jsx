@@ -7,33 +7,9 @@
  */
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useBooking } from "../../context/BookingContext";
+import { TOUR_PACKAGES } from "../../data/tourPackages";
 import { handleVehicleImageError } from "../../utils/imageFallback";
 import partnerRiderImg from "../../assets/hero-rider.jpg";
-
-const TOUR_DESTINATIONS = [
-  {
-    title: "Manali Trip",
-    durationPrice: "3 Days • ₹2,999",
-    categoryKey: "Cruiser",
-    image:
-      "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=900&q=80",
-  },
-  {
-    title: "Spiti Valley Tour",
-    durationPrice: "5 Days • ₹5,999",
-    categoryKey: "Touring",
-    image:
-      "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=80",
-  },
-  {
-    title: "Leh Ladakh Ride",
-    durationPrice: "7 Days • ₹8,999",
-    categoryKey: "Touring",
-    image:
-      "https://commons.wikimedia.org/wiki/Special:FilePath/Ladakh_motorcycling.jpg?width=1100",
-  },
-];
 
 const PARTNER_BENEFITS = [
   {
@@ -195,14 +171,12 @@ function RiderAvatar({ src, name, initials }) {
 
 export default function HomeExtraSections() {
   const navigate = useNavigate();
-  const booking = useBooking() || {};
   const [reviewPage, setReviewPage] = useState(0);
 
   const visibleReviews = REVIEW_PAGES[reviewPage] || REVIEW_PAGES[0];
 
-  const handleTourSelect = (categoryKey) => {
-    booking.setSelectedCategory?.(categoryKey);
-    navigate("/vehicles", { state: { category: categoryKey } });
+  const handlePackageOpen = (slug) => {
+    navigate(`/packages/${slug}`);
   };
 
   const handlePrevReviews = () => {
@@ -226,7 +200,7 @@ export default function HomeExtraSections() {
             </p>
             <button
               type="button"
-              onClick={() => handleTourSelect("Touring")}
+              onClick={() => handlePackageOpen(TOUR_PACKAGES[0].slug)}
               className="mr-green-cta-btn"
             >
               Explore Packages →
@@ -234,11 +208,11 @@ export default function HomeExtraSections() {
           </div>
 
           <div className="mr-tours-grid">
-            {TOUR_DESTINATIONS.map((dest) => (
+            {TOUR_PACKAGES.map((dest) => (
               <article
-                key={dest.title}
+                key={dest.slug}
                 className="mr-tour-card"
-                onClick={() => handleTourSelect(dest.categoryKey)}
+                onClick={() => handlePackageOpen(dest.slug)}
               >
                 <img
                   src={dest.image}

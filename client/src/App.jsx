@@ -17,6 +17,7 @@ import FaqsPage from "./pages/FaqsPage";
 import ContactPage from "./pages/ContactPage";
 import VehiclesPage from "./pages/VehiclesPage";
 import VehicleDetailPage from "./pages/VehicleDetailPage";
+import PackageDetailPage from "./pages/PackageDetailPage";
 import BookingCheckoutPage from "./pages/BookingCheckoutPage";
 import MyRidesPage from "./pages/MyRidesPage";
 import AccountKycPage from "./pages/AccountKycPage";
@@ -92,6 +93,7 @@ function AppShell() {
           {/* Public Bike Browsing & Detail Pages */}
           <Route path="/vehicles" element={<VehiclesPage />} />
           <Route path="/vehicles/:id" element={<VehicleDetailPage />} />
+          <Route path="/packages/:slug" element={<PackageDetailPage />} />
 
           {/* Customer Auth Route */}
           <Route path="/login" element={<CustomerLoginPage />} />
