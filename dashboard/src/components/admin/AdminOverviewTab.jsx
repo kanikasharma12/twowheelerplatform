@@ -68,7 +68,13 @@ export default function AdminOverviewTab({ onNavigateTab }) {
     deployableCount > 0 ? Math.min(100, Math.round((liveInUseCount / deployableCount) * 100)) : 0;
 
   const pendingKycCount = users.filter((u) => u.kycStatus === "pending").length;
-  const openTicketsCount = supportTickets.filter((t) => t.status !== "Resolved").length;
+  const urgentTicketsCount = supportTickets.filter((t) => {
+    const status = String(t?.status || "").toLowerCase();
+    const priority = String(t?.priority || "").toLowerCase();
+    const isOpen = status !== "resolved" && status !== "closed";
+    const isUrgentPriority = priority === "high" || priority === "urgent";
+    return isOpen && isUrgentPriority;
+  }).length;
 
   const queueItems = [
     {
@@ -104,8 +110,8 @@ export default function AdminOverviewTab({ onNavigateTab }) {
       id: "queue-disputes",
       title: "Support Tickets & Deposit Disputes",
       subtitle: "Open rider grace-period or refund reviews",
-      pill: `${openTicketsCount} Urgent Disputes`,
-      tone: openTicketsCount > 0 ? "is-red" : "is-green",
+      pill: `${urgentTicketsCount} Urgent`,
+      tone: urgentTicketsCount > 0 ? "is-red" : "is-green",
       targetTab: "support",
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
