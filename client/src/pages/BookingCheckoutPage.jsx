@@ -157,9 +157,8 @@ export default function BookingCheckoutPage() {
     } catch {
       // Ignore storage errors
     }
-    auth.logoutUser?.();
     setNeedsLogin(true);
-    setErrorMsg("Please login to confirm your booking.");
+    setErrorMsg("Please login with your email and password to confirm your booking.");
   };
 
   const handleConfirmBooking = async (e) => {
