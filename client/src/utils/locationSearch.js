@@ -165,6 +165,14 @@ export async function searchLocations({ query, hubs = [], signal }) {
 
   let results = [];
   let hadProviderError = false;
+  let warnedMissingKey = false;
+
+  if (!googleMapsApiKey && !warnedMissingKey) {
+    warnedMissingKey = true;
+    console.warn(
+      "[MotoRide LocationSearch] VITE_GOOGLE_MAPS_API_KEY is not set; falling back to Photon/Nominatim and local hubs."
+    );
+  }
 
   if (googleMapsApiKey) {
     try {
@@ -213,6 +221,7 @@ export async function searchLocations({ query, hubs = [], signal }) {
     } catch (err) {
       if (signal?.aborted) throw err;
       hadProviderError = true;
+      console.warn("[MotoRide LocationSearch] Google Places failed:", err?.message || err);
     }
   }
 
@@ -273,6 +282,7 @@ export async function searchLocations({ query, hubs = [], signal }) {
       } catch (err) {
         if (signal?.aborted) throw err;
         hadProviderError = true;
+        console.warn("[MotoRide LocationSearch] Photon lookup failed:", err?.message || err);
       }
     }
   }
@@ -331,6 +341,7 @@ export async function searchLocations({ query, hubs = [], signal }) {
         hadProviderError = false;
       } catch (err) {
         if (signal?.aborted) throw err;
+        console.warn("[MotoRide LocationSearch] Nominatim lookup failed:", err?.message || err);
         if (hadProviderError && instantMatches.length === 0) {
           throw err;
         }

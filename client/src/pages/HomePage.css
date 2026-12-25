@@ -296,18 +296,18 @@
   position: absolute;
   top: calc(100% + 10px);
   left: 0;
-  width: 100%;
-  min-width: 300px;
-  max-height: 340px;
+  width: max(100%, 340px);
+  max-width: calc(100vw - 2rem);
+  max-height: 320px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
   background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
-  padding: 0.5rem;
-  z-index: 50;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+  padding: 0.25rem 0;
+  z-index: 60;
 }
 
 .mr-loc-dropdown::-webkit-scrollbar {
@@ -342,14 +342,17 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0.55rem 0.7rem;
+  gap: 0.65rem;
+  padding: 0.62rem 0.9rem;
   border: none;
-  border-radius: 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
   transition: background-color 0.14s ease;
+}
+
+.mr-loc-option + .mr-loc-option {
+  border-top: 1px solid #f1f5f9;
 }
 
 .mr-loc-option:hover {
@@ -357,40 +360,50 @@
 }
 
 .mr-loc-opt-ico {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: #f1f5f9;
-  color: #475569;
+  color: #64748b;
   flex-shrink: 0;
 }
 
-.mr-loc-opt-ico.is-hub {
-  background-color: #dcfce7;
+.mr-loc-option:hover .mr-loc-opt-ico {
   color: #16a34a;
 }
 
 .mr-loc-opt-text {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex: 1;
   min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  overflow: hidden;
 }
 
-.mr-loc-opt-text strong {
-  font-size: 0.84rem;
+.mr-loc-opt-primary {
   font-weight: 600;
   color: #0f172a;
+  flex-shrink: 0;
+  max-width: 58%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.mr-loc-opt-text small {
-  font-size: 0.74rem;
+.mr-loc-match {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.mr-loc-opt-secondary {
+  font-weight: 400;
   color: #64748b;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

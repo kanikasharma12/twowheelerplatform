@@ -364,7 +364,7 @@ export default function HomePage() {
                               {renderHighlightedPlace(place.primary, locationQuery)}
                             </span>
                             {place.secondary && (
-                              <span className="mr-loc-opt-secondary">, {place.secondary}</span>
+                              <span className="mr-loc-opt-secondary">{place.secondary}</span>
                             )}
                           </span>
                         </button>
