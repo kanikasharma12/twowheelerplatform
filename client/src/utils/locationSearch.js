@@ -66,17 +66,44 @@ export function getInstantLocationMatches(query, hubs = []) {
     lng: city.lng,
   }));
 
-  return [...hubEntries, ...cityEntries]
-    .filter((entry) => {
-      const haystack = `${entry.primary} ${entry.secondary} ${entry.address}`.toLowerCase();
-      return qTokens.every((token) => haystack.includes(token));
-    })
+  const allEntries = [...hubEntries, ...cityEntries];
+  const exactMatches = allEntries.filter((entry) => {
+    const haystack = `${entry.primary} ${entry.secondary} ${entry.address}`.toLowerCase();
+    return qTokens.every((token) => haystack.includes(token));
+  });
+
+  const candidateEntries =
+    exactMatches.length > 0
+      ? exactMatches
+      : allEntries.filter((entry) => {
+          const haystack = `${entry.primary} ${entry.secondary} ${entry.address}`.toLowerCase();
+          return qTokens.some((token) => token.length >= 3 && haystack.includes(token));
+        });
+
+  return candidateEntries
     .map((entry) => ({
       ...entry,
       score: rankPlaceMatch(entry.primary, entry.secondary, qLower, qTokens, numberTokens, true),
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
+}
+
+function buildFallbackQueries(query) {
+  const clean = String(query || "").trim();
+  const variants = [clean];
+  const withoutSubSectorLetter = clean.replace(/\b(\d+)[a-z]\b/gi, "$1").trim();
+  if (withoutSubSectorLetter && withoutSubSectorLetter.toLowerCase() !== clean.toLowerCase()) {
+    variants.push(withoutSubSectorLetter);
+  }
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    const lastWord = words[words.length - 1];
+    if (lastWord.length >= 3 && !variants.some((v) => v.toLowerCase() === lastWord.toLowerCase())) {
+      variants.push(lastWord);
+    }
+  }
+  return variants;
 }
 
 export function getCachedPlaces(query) {
@@ -189,110 +216,124 @@ export async function searchLocations({ query, hubs = [], signal }) {
     }
   }
 
+  const queryVariants = buildFallbackQueries(q);
+
   if (results.length === 0) {
-    try {
-      const res = await fetchWithTimeout(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=30.7333&lon=76.7794`,
-        { headers: { Accept: "application/json" } },
-        3800,
-        signal
-      );
-      if (!res.ok) throw new Error(`Photon HTTP ${res.status}`);
-      const data = await res.json();
-      const features = Array.isArray(data?.features) ? data.features : [];
-      results = features
-        .map((feature, index) => {
-          const props = feature?.properties || {};
-          const coords = feature?.geometry?.coordinates || [];
-          const lng = Number(coords[0]);
-          const lat = Number(coords[1]);
-          const primary =
-            props.name ||
-            props.street ||
-            props.district ||
-            props.locality ||
-            props.city ||
-            props.town ||
-            "";
-          const cityPart = props.city || props.town || props.county || "";
-          const secondaryParts = [
-            cityPart && cityPart !== primary ? cityPart : "",
-            props.state || "",
-            props.postcode || "",
-          ].filter(Boolean);
-          const secondary = secondaryParts.join(", ");
-          const isIndia = props.countrycode === "IN" || props.country === "India";
-          const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : props.state].filter(Boolean);
-          return {
-            id: `photon-${props.osm_id || index}-${lat}-${lng}`,
-            primary: primary || secondary || q,
-            secondary,
-            label: labelParts.join(", ") || secondary || q,
-            address: [primary, secondary].filter(Boolean).join(", "),
-            lat: Number.isFinite(lat) ? lat : null,
-            lng: Number.isFinite(lng) ? lng : null,
-            score: rankPlaceMatch(primary, secondary, qLower, qTokens, numberTokens, isIndia),
-          };
-        })
-        .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
-      hadProviderError = false;
-    } catch (err) {
-      if (signal?.aborted) throw err;
-      hadProviderError = true;
+    for (const variant of queryVariants) {
+      try {
+        const res = await fetchWithTimeout(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(variant)}&limit=6&lang=en&lat=30.7333&lon=76.7794`,
+          { headers: { Accept: "application/json" } },
+          3800,
+          signal
+        );
+        if (!res.ok) throw new Error(`Photon HTTP ${res.status}`);
+        const data = await res.json();
+        const features = Array.isArray(data?.features) ? data.features : [];
+        const mapped = features
+          .map((feature, index) => {
+            const props = feature?.properties || {};
+            const coords = feature?.geometry?.coordinates || [];
+            const lng = Number(coords[0]);
+            const lat = Number(coords[1]);
+            const primary =
+              props.name ||
+              props.street ||
+              props.district ||
+              props.locality ||
+              props.city ||
+              props.town ||
+              "";
+            const cityPart = props.city || props.town || props.county || "";
+            const secondaryParts = [
+              cityPart && cityPart !== primary ? cityPart : "",
+              props.state || "",
+              props.postcode || "",
+            ].filter(Boolean);
+            const secondary = secondaryParts.join(", ");
+            const isIndia = props.countrycode === "IN" || props.country === "India";
+            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : props.state].filter(Boolean);
+            return {
+              id: `photon-${props.osm_id || index}-${lat}-${lng}`,
+              primary: primary || secondary || variant,
+              secondary,
+              label: labelParts.join(", ") || secondary || variant,
+              address: [primary, secondary].filter(Boolean).join(", "),
+              lat: Number.isFinite(lat) ? lat : null,
+              lng: Number.isFinite(lng) ? lng : null,
+              score: rankPlaceMatch(primary, secondary, qLower, qTokens, numberTokens, isIndia),
+            };
+          })
+          .filter((item) => Boolean(item.primary));
+        hadProviderError = false;
+        if (mapped.length > 0) {
+          results = mapped;
+          break;
+        }
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        hadProviderError = true;
+      }
     }
   }
 
   if (results.length === 0) {
-    try {
-      const res = await fetchWithTimeout(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=in&limit=6&addressdetails=1`,
-        { headers: { Accept: "application/json" } },
-        3800,
-        signal
-      );
-      if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
-      const rows = await res.json();
-      if (Array.isArray(rows)) {
-        results = rows
-          .map((row, index) => {
-            const addr = row?.address || {};
-            const primary =
-              row.name ||
-              addr.suburb ||
-              addr.neighbourhood ||
-              addr.road ||
-              addr.city ||
-              addr.town ||
-              addr.village ||
-              (row.display_name ? row.display_name.split(",")[0].trim() : "");
-            const cityPart = addr.city || addr.town || addr.state_district || addr.county || "";
-            const secondaryParts = [
-              cityPart && cityPart !== primary ? cityPart : "",
-              addr.state || "",
-              addr.postcode || "",
-            ].filter(Boolean);
-            const secondary = secondaryParts.join(", ");
-            const lat = Number(row.lat);
-            const lng = Number(row.lon);
-            const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : addr.state].filter(Boolean);
-            return {
-              id: `nom-${row.place_id || index}-${lat}-${lng}`,
-              primary: primary || secondary || q,
-              secondary,
-              label: labelParts.join(", ") || secondary || q,
-              address: row.display_name || [primary, secondary].filter(Boolean).join(", "),
-              lat: Number.isFinite(lat) ? lat : null,
-              lng: Number.isFinite(lng) ? lng : null,
-              score: rankPlaceMatch(primary, secondary, qLower, qTokens, numberTokens, true),
-            };
-          })
-          .filter((item) => Boolean(item.primary) && (numberTokens.length === 0 || item.score > 0));
-      }
-      hadProviderError = false;
-    } catch (err) {
-      if (signal?.aborted) throw err;
-      if (hadProviderError && instantMatches.length === 0) {
-        throw err;
+    for (const variant of queryVariants) {
+      try {
+        const res = await fetchWithTimeout(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(variant)}&countrycodes=in&limit=6&addressdetails=1`,
+          { headers: { Accept: "application/json" } },
+          3800,
+          signal
+        );
+        if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
+        const rows = await res.json();
+        if (Array.isArray(rows)) {
+          const mapped = rows
+            .map((row, index) => {
+              const addr = row?.address || {};
+              const primary =
+                row.name ||
+                addr.suburb ||
+                addr.neighbourhood ||
+                addr.road ||
+                addr.city ||
+                addr.town ||
+                addr.village ||
+                (row.display_name ? row.display_name.split(",")[0].trim() : "");
+              const cityPart = addr.city || addr.town || addr.state_district || addr.county || "";
+              const secondaryParts = [
+                cityPart && cityPart !== primary ? cityPart : "",
+                addr.state || "",
+                addr.postcode || "",
+              ].filter(Boolean);
+              const secondary = secondaryParts.join(", ");
+              const lat = Number(row.lat);
+              const lng = Number(row.lon);
+              const labelParts = [primary, cityPart && cityPart !== primary ? cityPart : addr.state].filter(Boolean);
+              return {
+                id: `nom-${row.place_id || index}-${lat}-${lng}`,
+                primary: primary || secondary || variant,
+                secondary,
+                label: labelParts.join(", ") || secondary || variant,
+                address: row.display_name || [primary, secondary].filter(Boolean).join(", "),
+                lat: Number.isFinite(lat) ? lat : null,
+                lng: Number.isFinite(lng) ? lng : null,
+                score: rankPlaceMatch(primary, secondary, qLower, qTokens, numberTokens, true),
+              };
+            })
+            .filter((item) => Boolean(item.primary));
+          if (mapped.length > 0) {
+            results = mapped;
+            break;
+          }
+        }
+        hadProviderError = false;
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        if (hadProviderError && instantMatches.length === 0) {
+          throw err;
+        }
       }
     }
   }

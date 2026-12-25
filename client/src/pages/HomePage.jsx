@@ -89,7 +89,6 @@ export default function HomePage() {
   const [selectedPlace, setSelectedPlace] = useState(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [placeSuggestions, setPlaceSuggestions] = useState([]);
-  const [searchCompletedQuery, setSearchCompletedQuery] = useState("");
   const [placesError, setPlacesError] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [dateInputActive, setDateInputActive] = useState(false);
@@ -144,7 +143,6 @@ export default function HomePage() {
           } else {
             setPlaceSuggestions([]);
           }
-          setSearchCompletedQuery(q);
         }
       } catch (err) {
         if (!controller.signal.aborted && err?.name !== "AbortError") {
@@ -156,7 +154,6 @@ export default function HomePage() {
               "No places found right now — try again or search any city directly."
             );
           }
-          setSearchCompletedQuery(q);
         }
       }
     }, 150);
@@ -298,7 +295,6 @@ export default function HomePage() {
                         const cached = getCachedPlaces(trimmed);
                         if (cached) {
                           setPlaceSuggestions(cached);
-                          setSearchCompletedQuery(trimmed);
                         } else {
                           const instant = getInstantLocationMatches(trimmed, hubs);
                           if (instant.length > 0) {
@@ -309,7 +305,6 @@ export default function HomePage() {
                       } else {
                         setSuggestionsOpen(false);
                         setPlaceSuggestions([]);
-                        setSearchCompletedQuery("");
                       }
                     }}
                   />
@@ -324,7 +319,6 @@ export default function HomePage() {
                       setSelectedPlace(null);
                       setPlaceSuggestions([]);
                       setPlacesError("");
-                      setSearchCompletedQuery("");
                       setSuggestionsOpen(false);
                     }}
                     title="Clear location"
@@ -336,13 +330,11 @@ export default function HomePage() {
 
                 {suggestionsOpen &&
                   locationQuery.trim().length >= 2 &&
-                  (placeSuggestions.length > 0 ||
-                    Boolean(placesError) ||
-                    searchCompletedQuery === locationQuery.trim()) && (
+                  (placeSuggestions.length > 0 || Boolean(placesError)) && (
                   <div className="mr-loc-dropdown" role="listbox" aria-label="Location suggestions">
                     {placesError ? (
                       <div className="mr-loc-empty">{placesError}</div>
-                    ) : placeSuggestions.length > 0 ? (
+                    ) : (
                       placeSuggestions.map((place) => (
                         <button
                           key={place.id}
@@ -377,10 +369,6 @@ export default function HomePage() {
                           </span>
                         </button>
                       ))
-                    ) : (
-                      <div className="mr-loc-empty">
-                        No matching places found — you can still search &ldquo;{locationQuery.trim()}&rdquo;.
-                      </div>
                     )}
                   </div>
                 )}
