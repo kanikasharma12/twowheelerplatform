@@ -59,6 +59,21 @@ const HERO_TRUST_ITEMS = [
   },
 ];
 
+function renderHighlightedPlace(text, query) {
+  const source = String(text || "");
+  const q = String(query || "").trim();
+  if (!q) return source;
+  const idx = source.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return source;
+  return (
+    <>
+      {source.slice(0, idx)}
+      <strong className="mr-loc-match">{source.slice(idx, idx + q.length)}</strong>
+      {source.slice(idx + q.length)}
+    </>
+  );
+}
+
 export default function HomePage() {
   const navigate = useNavigate();
   const booking = useBooking() || {};
@@ -74,7 +89,7 @@ export default function HomePage() {
   const [selectedPlace, setSelectedPlace] = useState(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [placeSuggestions, setPlaceSuggestions] = useState([]);
-  const [placesLoading, setPlacesLoading] = useState(false);
+  const [searchCompletedQuery, setSearchCompletedQuery] = useState("");
   const [placesError, setPlacesError] = useState("");
   const [pickupDate, setPickupDate] = useState("");
   const [dateInputActive, setDateInputActive] = useState(false);
@@ -102,28 +117,18 @@ export default function HomePage() {
 
   useEffect(() => {
     const q = locationQuery.trim();
-    if (!suggestionsOpen || q.length < 1) {
+    if (!suggestionsOpen || q.length < 2) {
       return undefined;
     }
 
     const cached = getCachedPlaces(q);
     if (cached) {
-      setPlaceSuggestions(cached);
-      setPlacesLoading(false);
-      setPlacesError("");
       return undefined;
     }
 
     const instantMatches = getInstantLocationMatches(q, hubs);
-    if (instantMatches.length > 0) {
-      setPlaceSuggestions(instantMatches);
-    }
-
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      if (instantMatches.length === 0) {
-        setPlacesLoading(true);
-      }
       setPlacesError("");
       try {
         const results = await searchLocations({
@@ -132,23 +137,29 @@ export default function HomePage() {
           signal: controller.signal,
         });
         if (!controller.signal.aborted) {
-          setPlaceSuggestions(results);
+          if (results.length > 0) {
+            setPlaceSuggestions(results);
+          } else if (instantMatches.length > 0) {
+            setPlaceSuggestions(instantMatches);
+          } else {
+            setPlaceSuggestions([]);
+          }
+          setSearchCompletedQuery(q);
         }
       } catch (err) {
         if (!controller.signal.aborted && err?.name !== "AbortError") {
-          setPlaceSuggestions(instantMatches);
-          if (instantMatches.length === 0) {
+          if (instantMatches.length > 0) {
+            setPlaceSuggestions(instantMatches);
+          } else {
+            setPlaceSuggestions([]);
             setPlacesError(
               "No places found right now — try again or search any city directly."
             );
           }
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setPlacesLoading(false);
+          setSearchCompletedQuery(q);
         }
       }
-    }, 260);
+    }, 150);
 
     return () => {
       clearTimeout(timer);
@@ -267,21 +278,38 @@ export default function HomePage() {
                     autoComplete="off"
                     value={locationQuery}
                     onFocus={() => {
-                      if (locationQuery.trim().length >= 1) {
+                      const q = locationQuery.trim();
+                      if (q.length >= 2) {
+                        const cached = getCachedPlaces(q);
+                        const instant = cached || getInstantLocationMatches(q, hubs);
+                        if (instant.length > 0) {
+                          setPlaceSuggestions(instant);
+                        }
                         setSuggestionsOpen(true);
                       }
                     }}
                     onChange={(e) => {
                       const next = e.target.value;
+                      const trimmed = next.trim();
                       setLocationQuery(next);
                       setSelectedPlace(null);
                       setPlacesError("");
-                      if (next.trim().length >= 1) {
+                      if (trimmed.length >= 2) {
+                        const cached = getCachedPlaces(trimmed);
+                        if (cached) {
+                          setPlaceSuggestions(cached);
+                          setSearchCompletedQuery(trimmed);
+                        } else {
+                          const instant = getInstantLocationMatches(trimmed, hubs);
+                          if (instant.length > 0) {
+                            setPlaceSuggestions(instant);
+                          }
+                        }
                         setSuggestionsOpen(true);
                       } else {
                         setSuggestionsOpen(false);
                         setPlaceSuggestions([]);
-                        setPlacesLoading(false);
+                        setSearchCompletedQuery("");
                       }
                     }}
                   />
@@ -296,7 +324,7 @@ export default function HomePage() {
                       setSelectedPlace(null);
                       setPlaceSuggestions([]);
                       setPlacesError("");
-                      setPlacesLoading(false);
+                      setSearchCompletedQuery("");
                       setSuggestionsOpen(false);
                     }}
                     title="Clear location"
@@ -306,11 +334,13 @@ export default function HomePage() {
                   </button>
                 )}
 
-                {suggestionsOpen && locationQuery.trim().length >= 1 && (
+                {suggestionsOpen &&
+                  locationQuery.trim().length >= 2 &&
+                  (placeSuggestions.length > 0 ||
+                    Boolean(placesError) ||
+                    searchCompletedQuery === locationQuery.trim()) && (
                   <div className="mr-loc-dropdown" role="listbox" aria-label="Location suggestions">
-                    {placesLoading ? (
-                      <div className="mr-loc-empty">Searching places...</div>
-                    ) : placesError ? (
+                    {placesError ? (
                       <div className="mr-loc-empty">{placesError}</div>
                     ) : placeSuggestions.length > 0 ? (
                       placeSuggestions.map((place) => (
@@ -332,14 +362,18 @@ export default function HomePage() {
                           }}
                         >
                           <span className="mr-loc-opt-ico" aria-hidden="true">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                               <circle cx="12" cy="10" r="3" />
                             </svg>
                           </span>
                           <span className="mr-loc-opt-text">
-                            <strong>{place.primary}</strong>
-                            {place.secondary && <small>{place.secondary}</small>}
+                            <span className="mr-loc-opt-primary">
+                              {renderHighlightedPlace(place.primary, locationQuery)}
+                            </span>
+                            {place.secondary && (
+                              <span className="mr-loc-opt-secondary">, {place.secondary}</span>
+                            )}
                           </span>
                         </button>
                       ))
