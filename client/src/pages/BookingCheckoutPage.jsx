@@ -3,7 +3,7 @@
  * checkout popup, and payment signature verification.
  */
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import { API_ROOT } from "../utils/apiBase";
@@ -69,7 +69,6 @@ export default function BookingCheckoutPage() {
     kycStatus: "pending",
     isAuthenticated: false,
   };
-  const isKycVerified = user.kycStatus === "verified";
   const hubs = Array.isArray(booking.hubs) && booking.hubs.length > 0 ? booking.hubs : HUB_LOCATIONS;
 
   const todayDate = getTodayLocalDateStr();
@@ -187,6 +186,11 @@ export default function BookingCheckoutPage() {
 
     if (booking.holdSecondsLeft === 0) {
       setErrorMsg("Slot hold expired. Please click 'Hold Slot Again' before paying.");
+      return;
+    }
+
+    if (user?.kycStatus === "blocked" || user?.isBlocked) {
+      setErrorMsg("Your account is currently blocked. Please contact MotoRide support before booking.");
       return;
     }
 
@@ -365,45 +369,6 @@ export default function BookingCheckoutPage() {
       </p>
 
       <KycStatusBanner />
-
-      {!isKycVerified && (
-        <div
-          style={{
-            marginTop: "0.85rem",
-            padding: "0.85rem 1rem",
-            borderRadius: "10px",
-            backgroundColor: "#fffbeb",
-            border: "1px solid #fde68a",
-            color: "#92400e",
-            fontSize: "0.86rem",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "0.6rem",
-          }}
-        >
-          <span>
-            KYC is not verified (current status:{" "}
-            <strong>{(user.kycStatus || "pending").toUpperCase()}</strong>). Checkout can continue;
-            complete KYC before pickup.
-          </span>
-          <Link
-            to="/account"
-            style={{
-              textDecoration: "none",
-              padding: "0.4rem 0.8rem",
-              borderRadius: "8px",
-              backgroundColor: "#16A34A",
-              color: "#ffffff",
-              fontWeight: "700",
-              fontSize: "0.82rem",
-            }}
-          >
-            Complete KYC in Account
-          </Link>
-        </div>
-      )}
 
       <form
         onSubmit={handleConfirmBooking}

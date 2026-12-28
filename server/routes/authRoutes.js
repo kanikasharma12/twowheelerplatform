@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { protect } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -13,10 +14,13 @@ const serializeUser = (user) => ({
   name: user.name,
   email: user.email,
   phone: user.phone,
+  drivingLicenseNumber: user.drivingLicenseNumber || "",
   emergencyContactName: user.emergencyContactName,
   emergencyContactPhone: user.emergencyContactPhone,
   role: user.role,
-  kycStatus: user.kycStatus,
+  kycStatus: user.isBlocked ? "blocked" : user.kycStatus,
+  kycRejectionReason: user.kycRejectionReason || "",
+  isBlocked: Boolean(user.isBlocked),
 });
 
 // 1. Register Customer or Admin
@@ -113,6 +117,83 @@ router.post("/login", async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.get("/me", protect, async (req, res) => {
+  try {
+    res.json({
+      success: true,
+      user: serializeUser(req.user),
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.put("/kyc", protect, async (req, res) => {
+  try {
+    if (req.user.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        message: "Account is blocked. Please contact MotoRide support.",
+      });
+    }
+
+    const {
+      name,
+      drivingLicenseNumber,
+      drivingLicenceNo,
+      emergencyContactName,
+      emergencyContactPhone,
+      emergencyOnly,
+    } = req.body || {};
+
+    const dlNumber = String(drivingLicenseNumber || drivingLicenceNo || "").trim();
+    const isAlreadyVerified = req.user.kycStatus === "verified";
+
+    if (!emergencyOnly && !dlNumber) {
+      return res.status(400).json({
+        success: false,
+        message: "Driving Licence Number is required.",
+      });
+    }
+
+    const updateFields = {};
+    if (typeof name === "string" && name.trim()) {
+      updateFields.name = name.trim();
+    }
+    if (typeof emergencyContactName === "string") {
+      updateFields.emergencyContactName = emergencyContactName.trim();
+    }
+    if (typeof emergencyContactPhone === "string") {
+      updateFields.emergencyContactPhone = emergencyContactPhone.trim();
+    }
+
+    if (!emergencyOnly && dlNumber) {
+      updateFields.drivingLicenseNumber = dlNumber;
+      if (!isAlreadyVerified || dlNumber !== (req.user.drivingLicenseNumber || "")) {
+        updateFields.kycStatus = "pending";
+        updateFields.kycRejectionReason = "";
+      }
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: updateFields },
+      { new: true, runValidators: true }
+    ).select("-passwordHash");
+
+    return res.json({
+      success: true,
+      message:
+        updatedUser.kycStatus === "verified"
+          ? "KYC details saved."
+          : "KYC submitted for verification.",
+      user: serializeUser(updatedUser),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 

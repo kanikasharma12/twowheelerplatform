@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { API_ROOT } from "../utils/apiBase";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "motoride_auth_v1";
@@ -188,11 +189,18 @@ export function AuthProvider({ children }) {
       ...existingUser,
       ...authenticatedUser,
       id: userId,
-      kycStatus: authenticatedUser.kycStatus || existingUser?.kycStatus || "pending",
+      kycStatus: authenticatedUser.isBlocked
+        ? "blocked"
+        : authenticatedUser.kycStatus || existingUser?.kycStatus || "pending",
       drivingLicenceNo:
         authenticatedUser.drivingLicenceNo ||
         authenticatedUser.drivingLicenseNumber ||
         existingUser?.drivingLicenceNo ||
+        "",
+      kycNote:
+        authenticatedUser.kycNote ??
+        authenticatedUser.kycRejectionReason ??
+        existingUser?.kycNote ??
         "",
     };
 
@@ -306,7 +314,63 @@ export function AuthProvider({ children }) {
   };
 
   // One-time KYC: once verified, keeps verified state unless reset/blocked/rejected
-  const submitKycVerification = ({
+  const refreshCustomerProfile = useCallback(async () => {
+    const activeToken = token || localStorage.getItem("token") || "";
+    if (!activeToken || !customerSession.isAuthenticated) {
+      return { ok: false, skipped: true };
+    }
+    try {
+      const response = await fetch(`${API_ROOT}/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+        },
+      });
+      if (response.status === 401) {
+        return { ok: false, unauthorized: true };
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.user) {
+        return { ok: false, error: data?.message || "Failed to refresh profile." };
+      }
+      const remoteUser = data.user;
+      const remoteId = remoteUser.id || remoteUser._id;
+      setUsers((prev) => {
+        const existingIndex = prev.findIndex(
+          (item) =>
+            item.id === remoteId ||
+            item.email?.toLowerCase() === remoteUser.email?.toLowerCase()
+        );
+        const mapped = {
+          ...(existingIndex >= 0 ? prev[existingIndex] : {}),
+          ...remoteUser,
+          id: remoteId,
+          kycStatus: remoteUser.isBlocked ? "blocked" : remoteUser.kycStatus || "pending",
+          drivingLicenceNo:
+            remoteUser.drivingLicenceNo ||
+            remoteUser.drivingLicenseNumber ||
+            (existingIndex >= 0 ? prev[existingIndex].drivingLicenceNo : "") ||
+            "",
+          kycNote:
+            remoteUser.kycNote ??
+            remoteUser.kycRejectionReason ??
+            "",
+        };
+        if (existingIndex < 0) return [mapped, ...prev];
+        return prev.map((item, idx) => (idx === existingIndex ? mapped : item));
+      });
+      return { ok: true, user: remoteUser };
+    } catch (error) {
+      return { ok: false, error: error?.message || "Network error refreshing profile." };
+    }
+  }, [token, customerSession.isAuthenticated]);
+
+  useEffect(() => {
+    if (token && customerSession.isAuthenticated) {
+      refreshCustomerProfile();
+    }
+  }, [token, customerSession.isAuthenticated, refreshCustomerProfile]);
+
+  const submitKycVerification = async ({
     name,
     email,
     drivingLicenceNo,
@@ -316,16 +380,73 @@ export function AuthProvider({ children }) {
     dlFrontFile,
     dlBackFile,
     selfieMatched,
+    emergencyOnly = false,
   }) => {
+    const activeToken = token || localStorage.getItem("token") || "";
+
+    if (activeToken) {
+      try {
+        const response = await fetch(`${API_ROOT}/auth/kyc`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${activeToken}`,
+          },
+          body: JSON.stringify({
+            name,
+            drivingLicenseNumber: drivingLicenceNo,
+            emergencyContactName,
+            emergencyContactPhone,
+            emergencyOnly,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.user) {
+          return {
+            ok: false,
+            error: data?.message || `Failed to submit KYC (HTTP ${response.status}).`,
+          };
+        }
+
+        const remoteUser = data.user;
+        const remoteId = remoteUser.id || remoteUser._id;
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === activeCustomer.id || u.id === remoteId
+              ? {
+                  ...u,
+                  ...remoteUser,
+                  id: remoteId || u.id,
+                  drivingLicenceNo:
+                    remoteUser.drivingLicenseNumber || drivingLicenceNo || u.drivingLicenceNo,
+                  kycMethod: kycMethod ?? u.kycMethod,
+                  dlFrontFile: dlFrontFile ?? u.dlFrontFile,
+                  dlBackFile: dlBackFile ?? u.dlBackFile,
+                  selfieMatched: Boolean(selfieMatched || u.selfieMatched),
+                  kycStatus: remoteUser.isBlocked ? "blocked" : remoteUser.kycStatus,
+                  kycNote: remoteUser.kycRejectionReason ?? "",
+                }
+              : u
+          )
+        );
+        return { ok: true, user: remoteUser, message: data.message };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error?.message || "Unable to reach server to submit KYC.",
+        };
+      }
+    }
+
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== activeCustomer.id) return u;
         const nextStatus =
           u.kycStatus === "blocked"
             ? "blocked"
-            : u.kycStatus === "verified"
+            : u.kycStatus === "verified" && emergencyOnly
             ? "verified"
-            : "verified";
+            : "pending";
         return {
           ...u,
           name: name ?? u.name,
@@ -338,9 +459,11 @@ export function AuthProvider({ children }) {
           dlBackFile: dlBackFile ?? u.dlBackFile,
           selfieMatched: Boolean(selfieMatched),
           kycStatus: nextStatus,
+          kycNote: nextStatus === "pending" ? "" : u.kycNote,
         };
       })
     );
+    return { ok: true, localOnly: true };
   };
 
   const verifyKyc = () => {
@@ -399,6 +522,7 @@ export function AuthProvider({ children }) {
         loginStaff,
         logoutStaff,
         updateProfile,
+        refreshCustomerProfile,
         submitKycVerification,
         verifyKyc,
         resetKyc,

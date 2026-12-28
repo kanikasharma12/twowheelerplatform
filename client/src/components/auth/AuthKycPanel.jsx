@@ -99,6 +99,9 @@ export default function AuthKycPanel() {
   } = useAuth();
 
   const isVerified = user.kycStatus === "verified";
+  const isRejected = user.kycStatus === "rejected";
+  const isBlocked = user.kycStatus === "blocked";
+  const [isSavingKyc, setIsSavingKyc] = useState(false);
 
   const [kycForm, setKycForm] = useState({
     name: user.name || "",
@@ -127,8 +130,13 @@ export default function AuthKycPanel() {
     });
   }, [user]);
 
-  const handleKycSubmit = (e) => {
+  const handleKycSubmit = async (e) => {
     e.preventDefault();
+    if (isSavingKyc) return;
+    if (isBlocked) {
+      setKycFeedback({ type: "error", text: "Account is blocked. Please contact MotoRide support." });
+      return;
+    }
     if (!kycForm.name.trim()) {
       setKycFeedback({ type: "error", text: "Full Name is required." });
       return;
@@ -144,16 +152,38 @@ export default function AuthKycPanel() {
       });
       return;
     }
-    submitKycVerification(kycForm);
-    setKycFeedback({ type: "success", text: "One-time KYC saved and marked as VERIFIED." });
+    setIsSavingKyc(true);
+    setKycFeedback({ type: "", text: "" });
+    const result = await submitKycVerification(kycForm);
+    setIsSavingKyc(false);
+    if (!result?.ok) {
+      setKycFeedback({ type: "error", text: result?.error || "Failed to submit KYC." });
+      return;
+    }
+    setKycFeedback({
+      type: "success",
+      text:
+        result?.user?.kycStatus === "verified"
+          ? "One-time KYC saved and verified."
+          : "KYC submitted for admin review. Status will update automatically once approved.",
+    });
   };
 
-  const handleEmergencySave = (e) => {
+  const handleEmergencySave = async (e) => {
     e.preventDefault();
-    updateProfile({
-      emergencyContactName: kycForm.emergencyContactName.trim(),
-      emergencyContactPhone: kycForm.emergencyContactPhone.trim(),
+    if (isSavingKyc) return;
+    setIsSavingKyc(true);
+    const result = await submitKycVerification({
+      ...kycForm,
+      emergencyOnly: true,
     });
+    setIsSavingKyc(false);
+    if (!result?.ok) {
+      updateProfile({
+        emergencyContactName: kycForm.emergencyContactName.trim(),
+        emergencyContactPhone: kycForm.emergencyContactPhone.trim(),
+      });
+    }
     setKycFeedback({ type: "success", text: "Emergency contact updated." });
   };
 
@@ -218,13 +248,13 @@ export default function AuthKycPanel() {
           <div><strong>Driving Licence:</strong> {user.drivingLicenceNo || "Pending"}</div>
         </div>
 
-        <div
+            <div
           style={{
             padding: "0.7rem 0.85rem",
             borderRadius: "10px",
-            backgroundColor: isVerified ? "#f0fdf4" : "#fffbeb",
-            border: `1px solid ${isVerified ? "#bbf7d0" : "#fde68a"}`,
-            color: isVerified ? "#166534" : "#92400e",
+            backgroundColor: isVerified ? "#f0fdf4" : isRejected || isBlocked ? "#fef2f2" : "#fffbeb",
+            border: `1px solid ${isVerified ? "#bbf7d0" : isRejected || isBlocked ? "#fecaca" : "#fde68a"}`,
+            color: isVerified ? "#166534" : isRejected || isBlocked ? "#991b1b" : "#92400e",
             fontSize: "0.8rem",
             lineHeight: 1.45,
             fontWeight: "500",
@@ -232,6 +262,10 @@ export default function AuthKycPanel() {
         >
           {isVerified
             ? "Your driving licence is verified. You are ready for express hub pickup."
+            : isBlocked
+            ? "Your account is blocked. Please contact MotoRide support."
+            : isRejected
+            ? `Your KYC was rejected${user.kycNote ? `: ${user.kycNote}` : ". Please re-submit your Driving Licence."}`
             : "Complete your one-time KYC on the right to unlock instant bike pickups."}
         </div>
 
@@ -548,15 +582,16 @@ export default function AuthKycPanel() {
 
             <button
               type="submit"
+              disabled={isSavingKyc}
               style={{
                 height: "42px",
                 padding: "0 1.15rem",
                 borderRadius: "9px",
                 border: "none",
-                backgroundColor: "#16A34A",
+                backgroundColor: isSavingKyc ? "#86efac" : "#16A34A",
                 color: "#ffffff",
                 fontWeight: "700",
-                cursor: "pointer",
+                cursor: isSavingKyc ? "wait" : "pointer",
                 fontSize: "0.88rem",
               }}
             >
