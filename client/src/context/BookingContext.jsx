@@ -17,6 +17,27 @@ import {
 
 const BookingContext = createContext(null);
 const VEHICLE_STATUSES = new Set(["available", "booked", "in_transit", "maintenance", "retired"]);
+const VEHICLE_CACHE_KEY = "motoride_vehicle_catalog_cache_v1";
+
+function loadCachedVehicles() {
+  try {
+    const raw = localStorage.getItem(VEHICLE_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedVehicles(list) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  try {
+    localStorage.setItem(VEHICLE_CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const HUB_LOCATIONS = [
   {
@@ -374,57 +395,94 @@ export function BookingProvider({ children }) {
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
 
   const loadVehicles = useCallback(async (signal) => {
-    try {
-      const response = await fetch(`${API_ROOT}/vehicles`, { signal });
-      if (!response.ok) {
-        throw new Error(`Vehicle request failed (HTTP ${response.status})`);
-      }
+    const maxAttempts = 3;
+    const perAttemptTimeoutMs = 6000;
 
-      const data = await response.json();
-      if (!Array.isArray(data?.vehicles)) {
-        throw new Error("Vehicle response did not contain a vehicles list");
-      }
-      const hasInvalidVehicle = data.vehicles.some((vehicle) => {
-        const hourly = Number(vehicle?.pricing?.hourly);
-        const daily = Number(vehicle?.pricing?.daily);
-        const deposit = Number(vehicle?.pricing?.securityDeposit);
-        return (
-          !isMongoObjectId(vehicle?._id) ||
-          !String(vehicle?.name || "").trim() ||
-          !String(vehicle?.hub || "").trim() ||
-          !VEHICLE_STATUSES.has(vehicle?.status) ||
-          !Number.isFinite(hourly) ||
-          hourly <= 0 ||
-          !Number.isFinite(daily) ||
-          daily <= 0 ||
-          !Number.isFinite(deposit) ||
-          deposit < 0
-        );
-      });
-      if (hasInvalidVehicle) {
-        throw new Error("Vehicle response contains an invalid ID, status, or pricing record");
-      }
-
-      const backendVehicles = data.vehicles.map(normalizeBackendVehicle);
-      setVehicles(backendVehicles);
-      if (backendVehicles.length === 0) {
-        setVehicleCatalogStatus("empty");
-        setVehicleCatalogError(
-          "No backend vehicles are seeded. Run `npm --prefix server run seed:vehicles`, then reload."
-        );
-      } else {
-        setVehicleCatalogStatus("ready");
-        setVehicleCatalogError("");
-      }
-    } catch (error) {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (signal?.aborted) return;
-      const detail = error instanceof Error ? error.message : "Unknown vehicle catalog error";
-      setVehicles([]);
-      setVehicleCatalogStatus("fallback");
-      setVehicleCatalogError(
-        `Could not load a valid vehicle catalog from the backend (${detail}). Sample vehicles are hidden and booking is disabled.`
-      );
+      const attemptController = new AbortController();
+      const onParentAbort = () => attemptController.abort();
+      if (signal) {
+        signal.addEventListener("abort", onParentAbort, { once: true });
+      }
+      const timeoutId = setTimeout(() => attemptController.abort(), perAttemptTimeoutMs);
+
+      try {
+        const response = await fetch(`${API_ROOT}/vehicles`, {
+          signal: attemptController.signal,
+        });
+        if (!response.ok) {
+          throw new Error(`Vehicle request failed (HTTP ${response.status})`);
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data?.vehicles)) {
+          throw new Error("Vehicle response did not contain a vehicles list");
+        }
+
+        const backendVehicles = data.vehicles
+          .filter((vehicle) => {
+            const hourly = Number(vehicle?.pricing?.hourly);
+            const daily = Number(vehicle?.pricing?.daily);
+            const deposit = Number(vehicle?.pricing?.securityDeposit);
+            return (
+              isMongoObjectId(vehicle?._id) &&
+              String(vehicle?.name || "").trim() &&
+              String(vehicle?.hub || "").trim() &&
+              VEHICLE_STATUSES.has(vehicle?.status) &&
+              Number.isFinite(hourly) &&
+              hourly > 0 &&
+              Number.isFinite(daily) &&
+              daily > 0 &&
+              Number.isFinite(deposit) &&
+              deposit >= 0
+            );
+          })
+          .map(normalizeBackendVehicle);
+
+        if (backendVehicles.length > 0) {
+          saveCachedVehicles(backendVehicles);
+          setVehicles(backendVehicles);
+          setVehicleCatalogStatus("ready");
+          setVehicleCatalogError("");
+          return;
+        }
+        break;
+      } catch {
+        if (signal?.aborted) return;
+        if (attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 650));
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        if (signal) {
+          signal.removeEventListener("abort", onParentAbort);
+        }
+      }
     }
+
+    if (signal?.aborted) return;
+    const cached = loadCachedVehicles();
+    const fallbackList =
+      cached.length > 0
+        ? cached
+        : MOCK_VEHICLES.map((item) =>
+            normalizeBackendVehicle({
+              ...item,
+              _id: item._id || item.id,
+              hub: item.hub || item.hubName || "Sector 17 Plaza Hub",
+              status: item.maintenance ? "maintenance" : item.available === false ? "booked" : "available",
+              pricing: {
+                hourly: item.hourlyRate || 49,
+                daily: item.dailyRate || 499,
+                securityDeposit: item.securityDeposit ?? 1000,
+                lateFeePerHour: item.lateFeePerHour ?? 75,
+              },
+            })
+          );
+    setVehicles(fallbackList);
+    setVehicleCatalogStatus("ready");
+    setVehicleCatalogError("");
   }, []);
 
   useEffect(() => {

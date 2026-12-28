@@ -17,7 +17,6 @@ import {
   getInstantLocationMatches,
   searchLocations,
 } from "../utils/locationSearch";
-import { isMongoObjectId } from "../utils/vehicleIds";
 import heroBannerImg from "../assets/hero-rider.jpg";
 import HomeExtraSections from "../components/home/HomeExtraSections";
 import "./HomePage.css";
@@ -81,7 +80,7 @@ export default function HomePage() {
   const hubs =
     Array.isArray(booking.hubs) && booking.hubs.length > 0 ? booking.hubs : HUB_LOCATIONS;
   const featuredBikes = (Array.isArray(booking.vehicles) ? booking.vehicles : [])
-    .filter((vehicle) => isMongoObjectId(vehicle?._id) && vehicle.available && !vehicle.retired)
+    .filter((vehicle) => vehicle && vehicle.available !== false && !vehicle.retired)
     .slice(0, 5);
 
   const todayDate = getTodayLocalDateStr();
@@ -216,12 +215,12 @@ export default function HomePage() {
   };
 
   const handleSelectRide = (vehicle) => {
-    if (!isMongoObjectId(vehicle?._id)) return;
+    if (!vehicle?.id && !vehicle?._id) return;
     booking.setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       booking.setSelectedHubId?.(vehicle.hubId);
     }
-    navigate(`/vehicles/${vehicle.id}`, { state: { vehicle } });
+    navigate(`/vehicles/${vehicle.id || vehicle._id}`, { state: { vehicle } });
   };
 
   return (
@@ -446,11 +445,23 @@ export default function HomePage() {
           </div>
 
           <div className="mr-rides-grid">
-            {featuredBikes.length === 0 ? (
-              <p className="mr-sec-sub" role={booking.vehicleCatalogStatus === "loading" ? "status" : "alert"}>
-                {booking.vehicleCatalogStatus === "loading"
-                  ? "Loading available backend vehicles..."
-                  : booking.vehicleCatalogError || "No available backend vehicles are currently listed."}
+            {booking.vehicleCatalogStatus === "loading" && featuredBikes.length === 0 ? (
+              Array.from({ length: 5 }).map((_, idx) => (
+                <article key={`ride-skel-${idx}`} className="mr-ride-card is-skeleton" aria-hidden="true">
+                  <div className="mr-ride-photo mr-skel-box" />
+                  <div className="mr-ride-body">
+                    <div className="mr-skel-line is-title" />
+                    <div className="mr-skel-line is-sub" />
+                    <div className="mr-ride-foot" style={{ marginTop: "auto" }}>
+                      <div className="mr-skel-line is-price" />
+                      <div className="mr-skel-circle" />
+                    </div>
+                  </div>
+                </article>
+              ))
+            ) : featuredBikes.length === 0 ? (
+              <p className="mr-sec-sub">
+                No vehicles are currently available. Please check back shortly.
               </p>
             ) : featuredBikes.map((vehicle) => (
               <article

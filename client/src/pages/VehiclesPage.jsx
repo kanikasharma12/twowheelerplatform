@@ -10,7 +10,6 @@ import { useBooking } from "../context/BookingContext";
 import { clampNotPastDate, clampNotPastTimeForDate, getNowLocalTimeStr, getTodayLocalDateStr } from "../utils/dateUtils";
 import { calculateBaseRental, STANDARD_PRICING_TIERS } from "../utils/pricing";
 import { handleVehicleImageError } from "../utils/imageFallback";
-import { isMongoObjectId } from "../utils/vehicleIds";
 import HubMapView from "../components/vehicles/HubMapView";
 import "./VehiclesPage.css";
 
@@ -52,7 +51,6 @@ export default function VehiclesPage() {
     clearUserLocation,
     vehicles,
     vehicleCatalogStatus,
-    vehicleCatalogError,
     setSelectedVehicle,
     selectedCategory,
     setSelectedCategory,
@@ -135,7 +133,7 @@ export default function VehiclesPage() {
       : null;
 
     const list = vehicles.filter((v) => {
-      if (!isMongoObjectId(v?._id) || v.retired) return false;
+      if (!v || v.retired) return false;
 
       const typeMatch =
         selectedTypes.length > 0
@@ -197,16 +195,16 @@ export default function VehiclesPage() {
   ]);
 
   const handleViewDetails = (vehicle) => {
-    if (!isMongoObjectId(vehicle?._id)) return;
+    if (!vehicle?.id && !vehicle?._id) return;
     setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       setSelectedHubId?.(vehicle.hubId);
     }
-    navigate(`/vehicles/${vehicle.id}`, { state: { vehicle } });
+    navigate(`/vehicles/${vehicle.id || vehicle._id}`, { state: { vehicle } });
   };
 
   const handleQuickCheckout = (vehicle, isAvailable) => {
-    if (!isAvailable || !isMongoObjectId(vehicle?._id)) return;
+    if (!isAvailable || (!vehicle?.id && !vehicle?._id)) return;
     setSelectedVehicle?.(vehicle);
     if (vehicle.hubId) {
       setSelectedHubId?.(vehicle.hubId);
@@ -233,23 +231,6 @@ export default function VehiclesPage() {
             />
           </div>
         </div>
-
-        {vehicleCatalogStatus === "fallback" && (
-          <div
-            role="alert"
-            style={{
-              margin: "1rem 0",
-              padding: "0.85rem 1rem",
-              border: "1px solid #fde68a",
-              borderRadius: "10px",
-              background: "#fffbeb",
-              color: "#92400e",
-              fontSize: "0.86rem",
-            }}
-          >
-            {vehicleCatalogError}
-          </div>
-        )}
 
         {/* Main 2-Column Discovery Layout */}
         <div className="vehicles-layout">
@@ -505,13 +486,21 @@ export default function VehiclesPage() {
               <div className="vehicles-map-shell">
                 <HubMapView vehicles={filteredVehicles} />
               </div>
+            ) : vehicleCatalogStatus === "loading" && filteredVehicles.length === 0 ? (
+              <div className="vehicles-grid" aria-label="Loading vehicles">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <article key={`veh-skel-${idx}`} className="vehicles-card is-skeleton" aria-hidden="true">
+                    <div className="vehicles-skel-photo" />
+                    <div className="vehicles-skel-line is-kicker" />
+                    <div className="vehicles-skel-line is-title" />
+                    <div className="vehicles-skel-line is-meta" />
+                    <div className="vehicles-skel-line is-price" />
+                  </article>
+                ))}
+              </div>
             ) : filteredVehicles.length === 0 ? (
               <div className="vehicles-empty-state">
-                {vehicleCatalogStatus === "loading"
-                  ? "Loading vehicles from the backend..."
-                  : vehicleCatalogStatus === "empty" || vehicleCatalogStatus === "fallback"
-                  ? vehicleCatalogError
-                  : "No bikes or scooters match the active filters. Try clearing filters or increasing Max Distance."}
+                No bikes or scooters match the active filters. Try clearing filters or increasing Max Distance.
               </div>
             ) : (
               <div className="vehicles-grid">

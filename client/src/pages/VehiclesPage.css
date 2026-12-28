@@ -526,6 +526,64 @@
   color: #475569;
 }
 
+.vehicles-card.is-skeleton {
+  padding: 1rem;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  pointer-events: none;
+}
+
+.vehicles-skel-photo,
+.vehicles-skel-line {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: vehicles-shimmer 1.35s infinite ease-in-out;
+}
+
+.vehicles-skel-photo {
+  width: 100%;
+  height: 175px;
+  border-radius: 10px;
+  margin-bottom: 0.85rem;
+}
+
+.vehicles-skel-line {
+  height: 14px;
+  border-radius: 6px;
+  margin-bottom: 0.55rem;
+}
+
+.vehicles-skel-line.is-kicker {
+  width: 36%;
+  height: 11px;
+}
+
+.vehicles-skel-line.is-title {
+  width: 72%;
+  height: 18px;
+}
+
+.vehicles-skel-line.is-meta {
+  width: 85%;
+  height: 12px;
+}
+
+.vehicles-skel-line.is-price {
+  width: 48%;
+  height: 20px;
+  margin-bottom: 0;
+}
+
+@keyframes vehicles-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 .vehicles-map-shell {
   padding: 0.25rem 0;
 }
