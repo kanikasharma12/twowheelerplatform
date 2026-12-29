@@ -2,17 +2,34 @@
  * Sign-in, registration, profile/emergency contact, and KYC verification panel.
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
-function DlUploadDropzone({ id, label, fileName, onFileSelected }) {
+function DlUploadDropzone({ id, label, fileName, previewUrl, onFileSelected, onError }) {
   const [dragActive, setDragActive] = useState(false);
 
   const handleFiles = (files) => {
     const file = files?.[0];
-    if (file) {
-      onFileSelected(file.name);
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      onError?.("Please select a valid image file (PNG, JPG, or WEBP).");
+      return;
     }
+    if (file.size > 2 * 1024 * 1024) {
+      onError?.(`${file.name} exceeds the 2 MB image limit.`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      onFileSelected({
+        fileName: file.name,
+        dataUrl: typeof reader.result === "string" ? reader.result : "",
+      });
+    };
+    reader.onerror = () => {
+      onError?.(`Could not read ${file.name}.`);
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -69,8 +86,22 @@ function DlUploadDropzone({ id, label, fileName, onFileSelected }) {
           {fileName ? `✓ ${fileName}` : "Click or drag image to upload"}
         </span>
         <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
-          {fileName ? "Click to replace file" : "PNG, JPG or WEBP"}
+          {fileName ? "Click to replace file" : "PNG, JPG or WEBP (max 2 MB)"}
         </span>
+        {previewUrl && (
+          <img
+            src={previewUrl}
+            alt={label}
+            style={{
+              marginTop: "0.35rem",
+              maxHeight: "72px",
+              maxWidth: "100%",
+              borderRadius: "6px",
+              border: "1px solid #cbd5e1",
+              objectFit: "cover",
+            }}
+          />
+        )}
       </label>
     </div>
   );
@@ -89,6 +120,8 @@ const INPUT_STYLE = {
 };
 
 export default function AuthKycPanel() {
+  const location = useLocation();
+  const returnTo = location.state?.from;
   const {
     user,
     isCustomerLoggedIn,
@@ -112,6 +145,8 @@ export default function AuthKycPanel() {
     emergencyContactPhone: user.emergencyContactPhone || "",
     dlFrontFile: user.dlFrontFile || "",
     dlBackFile: user.dlBackFile || "",
+    dlFrontImage: user.dlFrontImage || "",
+    dlBackImage: user.dlBackImage || "",
     selfieMatched: Boolean(user.selfieMatched),
   });
   const [kycFeedback, setKycFeedback] = useState({ type: "", text: "" });
@@ -126,6 +161,8 @@ export default function AuthKycPanel() {
       emergencyContactPhone: user.emergencyContactPhone || "",
       dlFrontFile: user.dlFrontFile || "",
       dlBackFile: user.dlBackFile || "",
+      dlFrontImage: user.dlFrontImage || "",
+      dlBackImage: user.dlBackImage || "",
       selfieMatched: Boolean(user.selfieMatched),
     });
   }, [user]);
@@ -317,6 +354,28 @@ export default function AuthKycPanel() {
             </li>
           </ul>
         </div>
+
+        {returnTo?.pathname && (
+          <Link
+            to={returnTo.pathname}
+            state={returnTo.state}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0.55rem 0.9rem",
+              borderRadius: "9px",
+              border: "1px solid #bbf7d0",
+              backgroundColor: "#f0fdf4",
+              color: "#15803d",
+              fontSize: "0.84rem",
+              fontWeight: "700",
+              textDecoration: "none",
+            }}
+          >
+            ← Return to Checkout
+          </Link>
+        )}
 
         <div
           style={{
@@ -561,13 +620,21 @@ export default function AuthKycPanel() {
                 id="kyc-dl-front"
                 label="DL Front Image"
                 fileName={kycForm.dlFrontFile}
-                onFileSelected={(fileName) => setKycForm((p) => ({ ...p, dlFrontFile: fileName }))}
+                previewUrl={kycForm.dlFrontImage}
+                onError={(msg) => setKycFeedback({ type: "error", text: msg })}
+                onFileSelected={({ fileName, dataUrl }) =>
+                  setKycForm((p) => ({ ...p, dlFrontFile: fileName, dlFrontImage: dataUrl }))
+                }
               />
               <DlUploadDropzone
                 id="kyc-dl-back"
                 label="DL Back Image"
                 fileName={kycForm.dlBackFile}
-                onFileSelected={(fileName) => setKycForm((p) => ({ ...p, dlBackFile: fileName }))}
+                previewUrl={kycForm.dlBackImage}
+                onError={(msg) => setKycFeedback({ type: "error", text: msg })}
+                onFileSelected={({ fileName, dataUrl }) =>
+                  setKycForm((p) => ({ ...p, dlBackFile: fileName, dlBackImage: dataUrl }))
+                }
               />
             </div>
 

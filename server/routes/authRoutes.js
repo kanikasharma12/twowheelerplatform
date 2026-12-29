@@ -15,6 +15,13 @@ const serializeUser = (user) => ({
   email: user.email,
   phone: user.phone,
   drivingLicenseNumber: user.drivingLicenseNumber || "",
+  dlFrontFile: user.dlFrontFile || "",
+  dlBackFile: user.dlBackFile || "",
+  dlFrontImage: user.dlFrontImage || "",
+  dlBackImage: user.dlBackImage || "",
+  kycMethod: user.kycMethod || "DigiLocker / Offline Mask",
+  selfieMatched: Boolean(user.selfieMatched),
+  kycSubmittedAt: user.kycSubmittedAt || null,
   emergencyContactName: user.emergencyContactName,
   emergencyContactPhone: user.emergencyContactPhone,
   role: user.role,
@@ -144,6 +151,12 @@ router.put("/kyc", protect, async (req, res) => {
       name,
       drivingLicenseNumber,
       drivingLicenceNo,
+      dlFrontFile,
+      dlBackFile,
+      dlFrontImage,
+      dlBackImage,
+      kycMethod,
+      selfieMatched,
       emergencyContactName,
       emergencyContactPhone,
       emergencyOnly,
@@ -156,6 +169,17 @@ router.put("/kyc", protect, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Driving Licence Number is required.",
+      });
+    }
+
+    const MAX_IMAGE_DATA_LEN = 3 * 1024 * 1024;
+    if (
+      (dlFrontImage && (typeof dlFrontImage !== "string" || !dlFrontImage.startsWith("data:image/") || dlFrontImage.length > MAX_IMAGE_DATA_LEN)) ||
+      (dlBackImage && (typeof dlBackImage !== "string" || !dlBackImage.startsWith("data:image/") || dlBackImage.length > MAX_IMAGE_DATA_LEN))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Uploaded DL images must be valid image files under 2 MB.",
       });
     }
 
@@ -172,7 +196,17 @@ router.put("/kyc", protect, async (req, res) => {
 
     if (!emergencyOnly && dlNumber) {
       updateFields.drivingLicenseNumber = dlNumber;
-      if (!isAlreadyVerified || dlNumber !== (req.user.drivingLicenseNumber || "")) {
+      if (typeof dlFrontFile === "string") updateFields.dlFrontFile = dlFrontFile.trim();
+      if (typeof dlBackFile === "string") updateFields.dlBackFile = dlBackFile.trim();
+      if (typeof dlFrontImage === "string" && dlFrontImage) updateFields.dlFrontImage = dlFrontImage;
+      if (typeof dlBackImage === "string" && dlBackImage) updateFields.dlBackImage = dlBackImage;
+      if (typeof kycMethod === "string" && kycMethod.trim()) updateFields.kycMethod = kycMethod.trim();
+      if (typeof selfieMatched === "boolean") updateFields.selfieMatched = selfieMatched;
+      updateFields.kycSubmittedAt = new Date();
+
+      const dlChanged = dlNumber !== (req.user.drivingLicenseNumber || "");
+      const imagesReuploaded = Boolean(dlFrontImage || dlBackImage);
+      if (!isAlreadyVerified || dlChanged || imagesReuploaded) {
         updateFields.kycStatus = "pending";
         updateFields.kycRejectionReason = "";
       }
@@ -182,7 +216,7 @@ router.put("/kyc", protect, async (req, res) => {
       req.user._id,
       { $set: updateFields },
       { new: true, runValidators: true }
-    ).select("-passwordHash");
+    ).select("-password");
 
     return res.json({
       success: true,

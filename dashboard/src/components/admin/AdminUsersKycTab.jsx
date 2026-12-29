@@ -17,7 +17,7 @@ import {
 } from "../../utils/adminCustomerUtils";
 
 export default function AdminUsersKycTab() {
-  const { staffUser, users, reviewUserKyc } = useAuth();
+  const { staffUser, users, usersLoading, refreshUsers, reviewUserKyc } = useAuth();
   const { rides, addAuditLog } = useBooking();
   const location = useLocation();
   const navigate = useNavigate();
@@ -29,6 +29,8 @@ export default function AdminUsersKycTab() {
   const [kycFilter, setKycFilter] = useState("all");
   const [reviewNotes, setReviewNotes] = useState({});
   const [kycError, setKycError] = useState("");
+  const [kycSuccess, setKycSuccess] = useState("");
+  const [isDecisionSaving, setIsDecisionSaving] = useState(false);
 
   const incomingSelectedId = location.state?.selectedUserId;
   const effectiveSelectedId = incomingSelectedId || selectedUserId;
@@ -71,25 +73,43 @@ export default function AdminUsersKycTab() {
   };
 
   const handleDecision = async (rider, nextStatus) => {
+    if (isDecisionSaving) return;
     setKycError("");
+    setKycSuccess("");
     if (nextStatus === "verified" && !rider.dlReady) {
       setKycError("Cannot approve KYC while driving licence is pending or missing.");
       return;
     }
     const note =
       reviewNotes[rider.userId]?.trim() ||
-      `KYC marked ${nextStatus.toUpperCase()} by ${activeRole.toUpperCase()}.`;
+      (nextStatus === "unblock"
+        ? `User unblocked by ${activeRole.toUpperCase()}.`
+        : `KYC marked ${nextStatus.toUpperCase()} by ${activeRole.toUpperCase()}.`);
+    setIsDecisionSaving(true);
     const result = await reviewUserKyc(rider.userId, nextStatus, note);
+    setIsDecisionSaving(false);
     if (result && !result.ok) {
       setKycError(result.error || "Failed to update KYC.");
       return;
     }
+    const actionLabel =
+      nextStatus === "verified"
+        ? "approved"
+        : nextStatus === "rejected"
+        ? "rejected"
+        : nextStatus === "blocked"
+        ? "blocked"
+        : nextStatus === "unblock"
+        ? "unblocked"
+        : `marked ${nextStatus}`;
+    setKycSuccess(`${rider.customerName}: KYC ${actionLabel} successfully.`);
     addAuditLog(activeRole, `KYC_${nextStatus.toUpperCase()}`, rider.userId, `${rider.customerName}: ${note}`);
   };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.15rem" }}>
       {kycError && <div className="mra-error" role="alert">{kycError}</div>}
+      {kycSuccess && <div className="mra-success" role="status">{kycSuccess}</div>}
       {/* Registered Riders & KYC Queue */}
       <section className="mr-adm-panel" aria-label="Registered Riders and KYC Queue">
         <div className="mr-adm-table-head">
@@ -130,6 +150,16 @@ export default function AdminUsersKycTab() {
               <option value="pending">Pending</option>
               <option value="rejected">Rejected</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => refreshUsers?.()}
+              disabled={usersLoading}
+              className="mr-adm-btn-secondary"
+              style={{ height: "38px", padding: "0 0.8rem", fontSize: "0.82rem" }}
+            >
+              {usersLoading ? "Refreshing..." : "Refresh"}
+            </button>
 
             <button
               type="button"
@@ -246,6 +276,43 @@ export default function AdminUsersKycTab() {
                               <circle cx="12" cy="12" r="3" />
                             </svg>
                           </button>
+
+                          {rider.kycStatusKey === "pending" && rider.dlReady && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isDecisionSaving}
+                                onClick={() => handleDecision(rider, "verified")}
+                                className="mr-adm-icon-btn mr-adm-icon-btn--view"
+                                data-tooltip="Approve KYC"
+                                title="Approve KYC"
+                                aria-label={`Approve KYC for ${rider.customerName}`}
+                              >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDecisionSaving}
+                                onClick={() => handleDecision(rider, "rejected")}
+                                className="mr-adm-icon-btn"
+                                style={{
+                                  borderColor: "#fecaca",
+                                  backgroundColor: "#fef2f2",
+                                  color: "#b91c1c",
+                                }}
+                                data-tooltip="Reject KYC"
+                                title="Reject KYC"
+                                aria-label={`Reject KYC for ${rider.customerName}`}
+                              >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <line x1="18" y1="6" x2="6" y2="18" />
+                                  <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                              </button>
+                            </>
+                          )}
 
                           <button
                             type="button"
@@ -372,6 +439,52 @@ export default function AdminUsersKycTab() {
                   <strong>
                     {selectedRider.dlFrontFile || "Not uploaded"} / {selectedRider.dlBackFile || "Not uploaded"}
                   </strong>
+                  {(selectedRider.dlFrontImage || selectedRider.dlBackImage) && (
+                    <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.45rem", flexWrap: "wrap" }}>
+                      {selectedRider.dlFrontImage && (
+                        <a
+                          href={selectedRider.dlFrontImage}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open DL Front Image"
+                          style={{ display: "inline-block" }}
+                        >
+                          <img
+                            src={selectedRider.dlFrontImage}
+                            alt="DL Front"
+                            style={{
+                              width: "84px",
+                              height: "54px",
+                              objectFit: "cover",
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                            }}
+                          />
+                        </a>
+                      )}
+                      {selectedRider.dlBackImage && (
+                        <a
+                          href={selectedRider.dlBackImage}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open DL Back Image"
+                          style={{ display: "inline-block" }}
+                        >
+                          <img
+                            src={selectedRider.dlBackImage}
+                            alt="DL Back"
+                            style={{
+                              width: "84px",
+                              height: "54px",
+                              objectFit: "cover",
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                            }}
+                          />
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div style={{ color: "#64748b", fontSize: "0.73rem" }}>Assigned Bike &amp; Emergency</div>
@@ -435,7 +548,7 @@ export default function AdminUsersKycTab() {
               <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", alignItems: "center" }}>
                 <button
                   type="button"
-                  disabled={selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady}
+                  disabled={isDecisionSaving || selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady}
                   title={
                     !selectedRider.dlReady
                       ? "Driving licence must be submitted before KYC can be verified"
@@ -454,15 +567,17 @@ export default function AdminUsersKycTab() {
                     color: "#ffffff",
                     fontWeight: "600",
                     cursor:
-                      selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady
+                      isDecisionSaving || selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady
                         ? "not-allowed"
                         : "pointer",
                     fontSize: "0.82rem",
                     opacity:
-                      selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady ? 0.85 : 1,
+                      isDecisionSaving || selectedRider.kycStatusKey === "verified" || !selectedRider.dlReady ? 0.85 : 1,
                   }}
                 >
-                  {selectedRider.kycStatusKey === "verified"
+                  {isDecisionSaving
+                    ? "Saving..."
+                    : selectedRider.kycStatusKey === "verified"
                     ? "KYC Verified"
                     : !selectedRider.dlReady
                     ? "Pending DL"
@@ -470,6 +585,7 @@ export default function AdminUsersKycTab() {
                 </button>
                 <button
                   type="button"
+                  disabled={isDecisionSaving}
                   onClick={() => handleDecision(selectedRider, "rejected")}
                   style={{
                     height: "38px",
@@ -479,7 +595,7 @@ export default function AdminUsersKycTab() {
                     backgroundColor: "#fff5f5",
                     color: "#b91c1c",
                     fontWeight: "600",
-                    cursor: "pointer",
+                    cursor: isDecisionSaving ? "wait" : "pointer",
                     fontSize: "0.82rem",
                   }}
                 >
@@ -487,10 +603,11 @@ export default function AdminUsersKycTab() {
                 </button>
                 <button
                   type="button"
+                  disabled={isDecisionSaving}
                   onClick={() =>
                     handleDecision(
                       selectedRider,
-                      selectedRider.kycStatusKey === "blocked" ? "pending" : "blocked"
+                      selectedRider.kycStatusKey === "blocked" ? "unblock" : "blocked"
                     )
                   }
                   style={{

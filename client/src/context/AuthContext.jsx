@@ -109,9 +109,32 @@ function loadSavedState() {
   }
 }
 
+function isJwtValid(rawToken) {
+  if (!rawToken || typeof rawToken !== "string") return false;
+  const parts = rawToken.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function loadSavedToken() {
   try {
-    return localStorage.getItem("token") || "";
+    const raw = localStorage.getItem("token") || "";
+    if (!raw) return "";
+    if (!isJwtValid(raw)) {
+      localStorage.removeItem("token");
+      return "";
+    }
+    return raw;
   } catch {
     return "";
   }
@@ -150,8 +173,15 @@ export function AuthProvider({ children }) {
   const [staffSession, setStaffSession] = useState(
     saved?.staffSession || { isAuthenticated: false, staff: null }
   );
-  const [token, setToken] = useState(() => loadSavedToken() || saved?.token || "");
+  const [token, setToken] = useState(() => {
+    const direct = loadSavedToken();
+    if (direct) return direct;
+    return isJwtValid(saved?.token) ? saved.token : "";
+  });
   const [adminSession, setAdminSession] = useState(() => loadSavedAdminSession());
+
+  const hasValidToken = isJwtValid(token);
+  const isCustomerAuthenticated = Boolean(customerSession.isAuthenticated && hasValidToken);
 
   useEffect(() => {
     try {
@@ -164,15 +194,26 @@ export function AuthProvider({ children }) {
     }
   }, [users, customerSession, staffSession, token]);
 
-  const activeCustomer =
-    users.find((u) => u.id === customerSession.userId) || users[0];
+  const activeCustomer = isCustomerAuthenticated
+    ? users.find((u) => u.id === customerSession.userId) || null
+    : null;
 
   // Backward-compatible user object for existing customer screens
-  const user = {
-    ...activeCustomer,
-    isAuthenticated: customerSession.isAuthenticated,
-    role: staffSession.isAuthenticated ? staffSession.staff.role : activeCustomer?.role || "customer",
-  };
+  const user = activeCustomer
+    ? {
+        ...activeCustomer,
+        isAuthenticated: true,
+        role: staffSession.isAuthenticated ? staffSession.staff.role : activeCustomer.role || "customer",
+      }
+    : {
+        id: "",
+        name: "",
+        email: "",
+        phone: "",
+        kycStatus: "pending",
+        isAuthenticated: false,
+        role: staffSession.isAuthenticated ? staffSession.staff.role : "customer",
+      };
 
   const saveBackendSession = ({ token: authToken, user: authenticatedUser }) => {
     const userId = String(authenticatedUser?.id || authenticatedUser?._id || "");
@@ -225,14 +266,12 @@ export function AuthProvider({ children }) {
     setToken("");
   };
 
-  const loginWithOtp = (phone) => {
-    const cleanPhone = (phone || "").trim();
-    const matched =
-      users.find((u) => u.phone.replace(/\s+/g, "") === cleanPhone.replace(/\s+/g, "")) ||
-      activeCustomer;
-
-    clearBackendSession();
-    setCustomerSession({ isAuthenticated: true, userId: matched.id });
+  const loginWithOtp = () => {
+    return {
+      ok: false,
+      error:
+        "Mobile OTP login is not enabled for live bookings. Please sign in with your Email & Password.",
+    };
   };
 
   const registerUser = ({ name, email, phone, emergencyContactName, emergencyContactPhone }) => {
@@ -309,7 +348,7 @@ export function AuthProvider({ children }) {
 
   const updateProfile = (updates) => {
     setUsers((prev) =>
-      prev.map((u) => (u.id === activeCustomer.id ? { ...u, ...updates } : u))
+      prev.map((u) => (u.id === activeCustomer?.id ? { ...u, ...updates } : u))
     );
   };
 
@@ -326,6 +365,8 @@ export function AuthProvider({ children }) {
         },
       });
       if (response.status === 401) {
+        clearBackendSession();
+        setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
         return { ok: false, unauthorized: true };
       }
       const data = await response.json().catch(() => ({}));
@@ -379,6 +420,8 @@ export function AuthProvider({ children }) {
     emergencyContactPhone,
     dlFrontFile,
     dlBackFile,
+    dlFrontImage,
+    dlBackImage,
     selfieMatched,
     emergencyOnly = false,
   }) => {
@@ -395,6 +438,12 @@ export function AuthProvider({ children }) {
           body: JSON.stringify({
             name,
             drivingLicenseNumber: drivingLicenceNo,
+            dlFrontFile,
+            dlBackFile,
+            dlFrontImage,
+            dlBackImage,
+            kycMethod,
+            selfieMatched: Boolean(selfieMatched),
             emergencyContactName,
             emergencyContactPhone,
             emergencyOnly,
@@ -412,17 +461,19 @@ export function AuthProvider({ children }) {
         const remoteId = remoteUser.id || remoteUser._id;
         setUsers((prev) =>
           prev.map((u) =>
-            u.id === activeCustomer.id || u.id === remoteId
+            u.id === activeCustomer?.id || u.id === remoteId
               ? {
                   ...u,
                   ...remoteUser,
                   id: remoteId || u.id,
                   drivingLicenceNo:
                     remoteUser.drivingLicenseNumber || drivingLicenceNo || u.drivingLicenceNo,
-                  kycMethod: kycMethod ?? u.kycMethod,
-                  dlFrontFile: dlFrontFile ?? u.dlFrontFile,
-                  dlBackFile: dlBackFile ?? u.dlBackFile,
-                  selfieMatched: Boolean(selfieMatched || u.selfieMatched),
+                  kycMethod: remoteUser.kycMethod ?? kycMethod ?? u.kycMethod,
+                  dlFrontFile: remoteUser.dlFrontFile ?? dlFrontFile ?? u.dlFrontFile,
+                  dlBackFile: remoteUser.dlBackFile ?? dlBackFile ?? u.dlBackFile,
+                  dlFrontImage: remoteUser.dlFrontImage ?? dlFrontImage ?? u.dlFrontImage,
+                  dlBackImage: remoteUser.dlBackImage ?? dlBackImage ?? u.dlBackImage,
+                  selfieMatched: Boolean(remoteUser.selfieMatched ?? selfieMatched ?? u.selfieMatched),
                   kycStatus: remoteUser.isBlocked ? "blocked" : remoteUser.kycStatus,
                   kycNote: remoteUser.kycRejectionReason ?? "",
                 }
@@ -440,7 +491,7 @@ export function AuthProvider({ children }) {
 
     setUsers((prev) =>
       prev.map((u) => {
-        if (u.id !== activeCustomer.id) return u;
+        if (u.id !== activeCustomer?.id) return u;
         const nextStatus =
           u.kycStatus === "blocked"
             ? "blocked"
@@ -467,6 +518,7 @@ export function AuthProvider({ children }) {
   };
 
   const verifyKyc = () => {
+    if (!activeCustomer?.id) return;
     setUsers((prev) =>
       prev.map((u) =>
         u.id === activeCustomer.id
@@ -477,6 +529,7 @@ export function AuthProvider({ children }) {
   };
 
   const resetKyc = () => {
+    if (!activeCustomer?.id) return;
     setUsers((prev) =>
       prev.map((u) =>
         u.id === activeCustomer.id
@@ -507,7 +560,7 @@ export function AuthProvider({ children }) {
         user,
         token,
         users,
-        isCustomerLoggedIn: customerSession.isAuthenticated,
+        isCustomerLoggedIn: isCustomerAuthenticated,
         isStaffLoggedIn: staffSession.isAuthenticated,
         staffUser: staffSession.staff,
         adminToken: adminSession.token,

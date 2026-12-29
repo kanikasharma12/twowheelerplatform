@@ -128,13 +128,16 @@ function mapBackendUser(u) {
     kycStatus: u.isBlocked ? "blocked" : u.kycStatus || "pending",
     rawKycStatus: u.kycStatus || "pending",
     isBlocked: Boolean(u.isBlocked),
-    kycMethod: "DigiLocker / Offline Mask",
+    kycMethod: u.kycMethod || "DigiLocker / Offline Mask",
     drivingLicenceNo: u.drivingLicenseNumber || "",
     licenseExpiry: u.licenseExpiry || "2028-06-30",
     maskedIdNo: u.maskedIdNo || "",
     dlFrontFile: u.dlFrontFile || "",
     dlBackFile: u.dlBackFile || "",
-    selfieMatched: u.kycStatus === "verified",
+    dlFrontImage: u.dlFrontImage || "",
+    dlBackImage: u.dlBackImage || "",
+    selfieMatched: Boolean(u.selfieMatched ?? u.kycStatus === "verified"),
+    kycSubmittedAt: u.kycSubmittedAt || null,
     kycNote: u.kycRejectionReason || "",
   };
 }
@@ -375,14 +378,14 @@ export function AuthProvider({ children }) {
 
     try {
       let response;
-      if (nextStatus === "blocked") {
+      if (nextStatus === "blocked" || nextStatus === "unblock") {
         response = await fetch(`${API_ROOT}/admin/users/${userId}/block`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ isBlocked: true }),
+          body: JSON.stringify({ isBlocked: nextStatus === "blocked" }),
         });
       } else {
         response = await fetch(`${API_ROOT}/admin/users/${userId}/kyc`, {

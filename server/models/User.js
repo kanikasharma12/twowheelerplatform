@@ -47,6 +47,34 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    dlFrontFile: {
+      type: String,
+      default: "",
+    },
+    dlBackFile: {
+      type: String,
+      default: "",
+    },
+    dlFrontImage: {
+      type: String,
+      default: "",
+    },
+    dlBackImage: {
+      type: String,
+      default: "",
+    },
+    kycMethod: {
+      type: String,
+      default: "DigiLocker / Offline Mask",
+    },
+    selfieMatched: {
+      type: Boolean,
+      default: false,
+    },
+    kycSubmittedAt: {
+      type: Date,
+      default: null,
+    },
     kycRejectionReason: {
       type: String,
       default: "",
