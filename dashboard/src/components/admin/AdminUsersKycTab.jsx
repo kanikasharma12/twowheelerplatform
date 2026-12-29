@@ -31,6 +31,7 @@ export default function AdminUsersKycTab() {
   const [kycError, setKycError] = useState("");
   const [kycSuccess, setKycSuccess] = useState("");
   const [isDecisionSaving, setIsDecisionSaving] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -513,12 +514,22 @@ export default function AdminUsersKycTab() {
                   {(selectedRider.dlFrontImage || selectedRider.dlBackImage) && (
                     <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.45rem", flexWrap: "wrap" }}>
                       {selectedRider.dlFrontImage && (
-                        <a
-                          href={selectedRider.dlFrontImage}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Open DL Front Image"
-                          style={{ display: "inline-block" }}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewImage({
+                              src: selectedRider.dlFrontImage,
+                              label: `DL Front — ${selectedRider.customerName}`,
+                            })
+                          }
+                          title="Preview DL Front Image"
+                          style={{
+                            display: "inline-block",
+                            padding: 0,
+                            border: "none",
+                            background: "transparent",
+                            cursor: "zoom-in",
+                          }}
                         >
                           <img
                             src={selectedRider.dlFrontImage}
@@ -529,17 +540,28 @@ export default function AdminUsersKycTab() {
                               objectFit: "cover",
                               borderRadius: "6px",
                               border: "1px solid #cbd5e1",
+                              display: "block",
                             }}
                           />
-                        </a>
+                        </button>
                       )}
                       {selectedRider.dlBackImage && (
-                        <a
-                          href={selectedRider.dlBackImage}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Open DL Back Image"
-                          style={{ display: "inline-block" }}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewImage({
+                              src: selectedRider.dlBackImage,
+                              label: `DL Back — ${selectedRider.customerName}`,
+                            })
+                          }
+                          title="Preview DL Back Image"
+                          style={{
+                            display: "inline-block",
+                            padding: 0,
+                            border: "none",
+                            background: "transparent",
+                            cursor: "zoom-in",
+                          }}
                         >
                           <img
                             src={selectedRider.dlBackImage}
@@ -550,9 +572,10 @@ export default function AdminUsersKycTab() {
                               objectFit: "cover",
                               borderRadius: "6px",
                               border: "1px solid #cbd5e1",
+                              display: "block",
                             }}
                           />
-                        </a>
+                        </button>
                       )}
                     </div>
                   )}
@@ -567,6 +590,22 @@ export default function AdminUsersKycTab() {
                   </div>
                 </div>
               </div>
+
+              {selectedRider.kycStatusKey !== "verified" && !selectedRider.dlReady && (
+                <div
+                  style={{
+                    padding: "0.65rem 0.85rem",
+                    borderRadius: "8px",
+                    backgroundColor: "#fffbeb",
+                    border: "1px solid #fde68a",
+                    color: "#92400e",
+                    fontSize: "0.8rem",
+                    marginBottom: "0.75rem",
+                  }}
+                >
+                  Driving licence not submitted yet — <strong>Approve KYC</strong> unlocks once the rider submits their DL number and photos.
+                </div>
+              )}
 
               {selectedRider.kycStatusKey === "verified" && (
                 <div
@@ -701,6 +740,46 @@ export default function AdminUsersKycTab() {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {previewImage && (
+        <div
+          className="mr-adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewImage.label}
+          onClick={() => setPreviewImage(null)}
+          style={{ zIndex: 80 }}
+        >
+          <div
+            className="mr-adm-modal"
+            style={{ maxWidth: "720px", width: "100%", padding: "1rem" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-adm-modal-head" style={{ marginBottom: "0.75rem" }}>
+              <h3 style={{ margin: 0, fontSize: "1rem" }}>{previewImage.label}</h3>
+              <button
+                type="button"
+                className="mr-adm-modal-close"
+                aria-label="Close image preview"
+                onClick={() => setPreviewImage(null)}
+              >
+                ×
+              </button>
+            </div>
+            <img
+              src={previewImage.src}
+              alt={previewImage.label}
+              style={{
+                width: "100%",
+                maxHeight: "70vh",
+                objectFit: "contain",
+                borderRadius: "8px",
+                backgroundColor: "#f8fafc",
+              }}
+            />
           </div>
         </div>
       )}
