@@ -8,6 +8,7 @@ import { handleVehicleImageError } from "../../utils/imageFallback";
 const CATEGORIES = [
   {
     name: "Scooter",
+    filterKey: "Scooter",
     subtitle: "Easy city errands & daily commutes",
     tag: "Petrol • From ₹49/hr",
     accentBg: "#f0fdf4",
@@ -17,6 +18,7 @@ const CATEGORIES = [
   },
   {
     name: "Electric Two-Wheeler",
+    filterKey: "Electric",
     subtitle: "Zero tailpipe emissions & low running cost",
     tag: "EV • From ₹55/hr",
     accentBg: "#f0fdf4",
@@ -26,6 +28,7 @@ const CATEGORIES = [
   },
   {
     name: "Commuter Bike",
+    filterKey: "Commuter",
     subtitle: "Balanced mileage for regular travel",
     tag: "Petrol • From ₹65/hr",
     accentBg: "#f8fafc",
@@ -35,6 +38,7 @@ const CATEGORIES = [
   },
   {
     name: "Cruiser Bike",
+    filterKey: "Cruiser",
     subtitle: "Relaxed highway & weekend rides",
     tag: "Petrol • From ₹99/hr",
     accentBg: "#f0fdf4",
@@ -65,11 +69,11 @@ export default function CategoryGrid() {
               key={cat.name}
               role="button"
               tabIndex={0}
-              onClick={() => navigate("/vehicles", { state: { category: cat.name } })}
+              onClick={() => navigate("/vehicles", { state: { category: cat.filterKey } })}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  navigate("/vehicles", { state: { category: cat.name } });
+                  navigate("/vehicles", { state: { category: cat.filterKey } });
                 }
               }}
               className="home-category-card"

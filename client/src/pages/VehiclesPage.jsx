@@ -21,6 +21,37 @@ const VEHICLE_TYPES = [
   "Touring",
   "Electric",
 ];
+const CATEGORY_ALIASES = {
+  all: "All",
+  scooter: "Scooter",
+  scooters: "Scooter",
+  commuter: "Commuter",
+  "commuter bike": "Commuter",
+  "commuter bikes": "Commuter",
+  sports: "Sports",
+  sport: "Sports",
+  "sports bike": "Sports",
+  cruiser: "Cruiser",
+  "cruiser bike": "Cruiser",
+  "cruiser bikes": "Cruiser",
+  touring: "Touring",
+  tourer: "Touring",
+  "touring bike": "Touring",
+  electric: "Electric",
+  "electric two-wheeler": "Electric",
+  "electric two wheeler": "Electric",
+  ev: "Electric",
+};
+
+function normalizeVehicleCategory(rawCategory) {
+  const cleaned = String(rawCategory || "").trim().toLowerCase();
+  if (!cleaned) return "";
+  if (CATEGORY_ALIASES[cleaned]) return CATEGORY_ALIASES[cleaned];
+  const matched = VEHICLE_TYPES.find(
+    (type) => type.toLowerCase() === cleaned || cleaned.includes(type.toLowerCase())
+  );
+  return matched || "";
+}
 const CATEGORY_PILLS = ["All", ...VEHICLE_TYPES];
 const FUEL_TYPES = ["All", "Petrol", "Electric"];
 const PRICE_RANGES = [
@@ -68,26 +99,32 @@ export default function VehiclesPage() {
   const [viewMode, setViewMode] = useState("list");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [selectedTypes, setSelectedTypes] = useState(() => {
-    const incomingCat = location.state?.category;
-    return incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
-      ? [incomingCat]
-      : [];
+    const params = new URLSearchParams(location.search);
+    const rawCat =
+      location.state?.category ||
+      location.state?.tourPackage?.categoryKey ||
+      params.get("category") ||
+      params.get("type");
+    const normalized = normalizeVehicleCategory(rawCat);
+    return normalized && normalized !== "All" ? [normalized] : [];
   });
   const [priceRange, setPriceRange] = useState("all");
   const [sortBy, setSortBy] = useState("popular");
   const [favourites, setFavourites] = useState({});
 
   useEffect(() => {
-    const incomingCat = location.state?.category;
-    if (incomingCat !== undefined) {
-      setSelectedCategory(!incomingCat || incomingCat === "All" ? "All" : incomingCat);
-      setSelectedTypes(
-        incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
-          ? [incomingCat]
-          : []
-      );
+    const params = new URLSearchParams(location.search);
+    const rawCat =
+      location.state?.category ??
+      location.state?.tourPackage?.categoryKey ??
+      params.get("category") ??
+      params.get("type");
+    if (rawCat !== undefined && rawCat !== null) {
+      const normalized = normalizeVehicleCategory(rawCat);
+      setSelectedCategory(!normalized || normalized === "All" ? "All" : normalized);
+      setSelectedTypes(normalized && normalized !== "All" ? [normalized] : []);
     }
-  }, [location.key, location.state, setSelectedCategory]);
+  }, [location.key, location.search, location.state, setSelectedCategory]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
