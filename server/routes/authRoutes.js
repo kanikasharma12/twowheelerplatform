@@ -262,6 +262,113 @@ router.post("/verify-otp", async (req, res) => {
   }
 });
 
+// 2d. Forgot Password — Generate Reset Token
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const normalizedEmail =
+      typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address.",
+      });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+    let devResetToken;
+
+    if (user && !user.isBlocked) {
+      const resetToken = crypto.randomBytes(16).toString("hex");
+      user.passwordResetTokenHash = crypto
+        .createHash("sha256")
+        .update(resetToken)
+        .digest("hex");
+      user.passwordResetExpiresAt = new Date(Date.now() + 20 * 60 * 1000);
+      await user.save();
+
+      console.log(
+        `[MotoRide Password Reset] ${user.email} -> Token: ${resetToken} (valid 20m)`
+      );
+      if (process.env.NODE_ENV !== "production") {
+        devResetToken = resetToken;
+      }
+    }
+
+    return res.json({
+      success: true,
+      message:
+        "If an account exists for that email, a password reset token has been generated.",
+      ...(devResetToken ? { devResetToken } : {}),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// 2e. Reset Password — Verify Token & Update Password
+router.post("/reset-password", async (req, res) => {
+  try {
+    const rawToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    const newPassword = typeof req.body?.password === "string" ? req.body.password : "";
+    const confirmPassword =
+      typeof req.body?.confirmPassword === "string" ? req.body.confirmPassword : "";
+
+    if (!rawToken) {
+      return res.status(400).json({
+        success: false,
+        message: "Password reset token is required.",
+      });
+    }
+    if (newPassword.trim().length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 6 characters.",
+      });
+    }
+    if (confirmPassword && newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Passwords do not match.",
+      });
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or expired password reset token. Please request a new one.",
+      });
+    }
+    if (user.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        message: "Account is blocked. Please contact MotoRide support.",
+      });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    user.passwordResetTokenHash = "";
+    user.passwordResetExpiresAt = null;
+    user.otpCodeHash = "";
+    user.otpExpiresAt = null;
+    user.otpAttempts = 0;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Password reset successful. Please sign in with your new password.",
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.get("/me", protect, async (req, res) => {
   try {
     res.json({

@@ -48,7 +48,7 @@ export default function CustomerLoginPage() {
   const redirectState = intendedTarget?.state;
 
   const [mode, setMode] = useState("login"); // "login" | "register"
-  const [loginMethod, setLoginMethod] = useState("password"); // "otp" | "password"
+  const [loginMethod, setLoginMethod] = useState("password"); // "otp" | "password" | "forgot"
 
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -56,7 +56,15 @@ export default function CustomerLoginPage() {
   const [otpHint, setOtpHint] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [forgotStep, setForgotStep] = useState("request"); // "request" | "reset"
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [resetHint, setResetHint] = useState("");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -69,9 +77,107 @@ export default function CustomerLoginPage() {
   const handleModeSwitch = (nextMode) => {
     setMode(nextMode);
     setError("");
+    setSuccessMsg("");
     setOtpSent(false);
     setOtp("");
     setOtpHint("");
+    setResetHint("");
+    if (nextMode === "login" && loginMethod === "forgot") {
+      setLoginMethod("password");
+    }
+  };
+
+  const handleForgotRequest = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    setError("");
+    setSuccessMsg("");
+    setResetHint("");
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`${API_ROOT}/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to request reset (HTTP ${response.status}).`);
+      }
+      setForgotStep("reset");
+      setResetToken("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setResetHint(
+        data?.devResetToken
+          ? `${data.message} (Dev test token: ${data.devResetToken})`
+          : data?.message ||
+            "If an account exists for that email, a password reset token has been generated."
+      );
+    } catch (forgotError) {
+      setError(
+        forgotError instanceof Error
+          ? forgotError.message
+          : "Could not process password reset request."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (!resetToken.trim()) {
+      setError("Please enter the password reset token.");
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      setError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setError("");
+    setSuccessMsg("");
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`${API_ROOT}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: resetToken.trim(),
+          password: newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Password reset failed (HTTP ${response.status}).`);
+      }
+      setEmail(resetEmail.trim() || email);
+      setPassword("");
+      setResetToken("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setResetHint("");
+      setForgotStep("request");
+      setLoginMethod("password");
+      setSuccessMsg(data?.message || "Password reset successful. Please sign in.");
+    } catch (resetError) {
+      setError(
+        resetError instanceof Error ? resetError.message : "Could not reset password."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSendOtp = async (e) => {
@@ -613,9 +719,149 @@ export default function CustomerLoginPage() {
           </div>
 
           {error && <p className="mr-auth-error">{error}</p>}
+          {successMsg && (
+            <p
+              style={{
+                margin: "0 0 0.85rem",
+                padding: "0.6rem 0.75rem",
+                borderRadius: "8px",
+                backgroundColor: "#f0fdf4",
+                border: "1px solid #bbf7d0",
+                color: "#15803d",
+                fontSize: "0.84rem",
+                fontWeight: "600",
+              }}
+            >
+              {successMsg}
+            </p>
+          )}
 
           {mode === "login" ? (
-            loginMethod === "otp" ? (
+            loginMethod === "forgot" ? (
+              forgotStep === "request" ? (
+                <form onSubmit={handleForgotRequest} noValidate>
+                  <p className="mr-auth-sub">
+                    Enter your registered email address to receive a password reset token.
+                  </p>
+                  <label htmlFor="mr-forgot-email" className="mr-auth-label">
+                    Email Address
+                  </label>
+                  <input
+                    id="mr-forgot-email"
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="Enter your registered email"
+                    className="mr-auth-input"
+                  />
+
+                  <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
+                    {isSubmitting ? "Sending..." : "Send Reset Token"}
+                  </button>
+
+                  <div className="mr-auth-method-toggle">
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        setLoginMethod("password");
+                        setError("");
+                        setSuccessMsg("");
+                      }}
+                      className="mr-auth-toggle-btn"
+                    >
+                      ← Back to Email Login
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} noValidate>
+                  {resetHint && (
+                    <p
+                      style={{
+                        margin: "0 0 0.75rem",
+                        padding: "0.55rem 0.75rem",
+                        borderRadius: "8px",
+                        backgroundColor: "#f0fdf4",
+                        border: "1px solid #bbf7d0",
+                        color: "#15803d",
+                        fontSize: "0.82rem",
+                        fontWeight: "600",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {resetHint}
+                    </p>
+                  )}
+
+                  <label htmlFor="mr-reset-token" className="mr-auth-label">
+                    Reset Token
+                  </label>
+                  <input
+                    id="mr-reset-token"
+                    type="text"
+                    value={resetToken}
+                    onChange={(e) => setResetToken(e.target.value)}
+                    placeholder="Paste your reset token"
+                    className="mr-auth-input"
+                  />
+
+                  <label htmlFor="mr-reset-new-password" className="mr-auth-label">
+                    New Password
+                  </label>
+                  <input
+                    id="mr-reset-new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="mr-auth-input"
+                  />
+
+                  <label htmlFor="mr-reset-confirm-password" className="mr-auth-label">
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="mr-reset-confirm-password"
+                    type="password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="mr-auth-input"
+                  />
+
+                  <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
+                    {isSubmitting ? "Resetting..." : "Reset Password"}
+                  </button>
+
+                  <div className="mr-auth-method-toggle" style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        setForgotStep("request");
+                        setError("");
+                      }}
+                      className="mr-auth-toggle-btn"
+                    >
+                      Request New Token
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        setLoginMethod("password");
+                        setForgotStep("request");
+                        setError("");
+                      }}
+                      className="mr-auth-toggle-btn"
+                    >
+                      ← Back to Login
+                    </button>
+                  </div>
+                </form>
+              )
+            ) : loginMethod === "otp" ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} noValidate>
                 <p className="mr-auth-sub">
                   Sign in with a one-time verification code sent to your registered mobile number.
@@ -731,6 +977,31 @@ export default function CustomerLoginPage() {
                   placeholder="Enter your password"
                   className="mr-auth-input"
                 />
+
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "-0.35rem", marginBottom: "0.65rem" }}>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setLoginMethod("forgot");
+                      setForgotStep("request");
+                      setResetEmail(email.trim());
+                      setError("");
+                      setSuccessMsg("");
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      color: "#15803d",
+                      fontSize: "0.82rem",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
 
                 <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
                   {isSubmitting ? "Signing In..." : "Login & Continue"}
