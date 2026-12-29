@@ -177,9 +177,37 @@ export default function HomePage() {
     setSuggestionsOpen(false);
 
     const trimmedQuery = locationQuery.trim();
-    const resolvedPlace = selectedPlace || (trimmedQuery ? { label: trimmedQuery, address: trimmedQuery, lat: null, lng: null } : null);
+    const qLower = trimmedQuery.toLowerCase();
 
-    let chosenHub = hubs[0];
+    const findMatchingHub = (queryText) => {
+      if (!queryText || hubs.length === 0) return null;
+      const directMatch = hubs.find((hub) => {
+        const hay = `${hub.name || ""} ${hub.address || ""} ${hub.city || ""}`.toLowerCase();
+        return hay.includes(queryText);
+      });
+      if (directMatch) return directMatch;
+
+      const tokens = queryText.split(/\s+/).filter((t) => t.length >= 3);
+      if (tokens.length === 0) return null;
+      return (
+        hubs.find((hub) => {
+          const hay = `${hub.name || ""} ${hub.address || ""} ${hub.city || ""}`.toLowerCase();
+          return tokens.some((tok) => hay.includes(tok));
+        }) || null
+      );
+    };
+
+    const matchedSuggestion =
+      !selectedPlace && trimmedQuery
+        ? placeSuggestions.find((p) => p.label?.toLowerCase() === qLower) || placeSuggestions[0] || null
+        : null;
+
+    const resolvedPlace =
+      selectedPlace ||
+      matchedSuggestion ||
+      (trimmedQuery ? { label: trimmedQuery, address: trimmedQuery, lat: null, lng: null } : null);
+
+    let chosenHub = null;
     if (resolvedPlace?.lat != null && resolvedPlace?.lng != null && hubs.length > 0) {
       chosenHub = hubs.reduce((nearest, hub) => {
         if (typeof hub.lat !== "number" || typeof hub.lng !== "number") return nearest;
@@ -190,27 +218,42 @@ export default function HomePage() {
             : Infinity;
         return dHub < dNearest ? hub : nearest;
       }, hubs[0]);
+    } else if (trimmedQuery) {
+      chosenHub = findMatchingHub(qLower);
     }
 
     if (chosenHub?.id) {
       booking.setSelectedHubId?.(chosenHub.id);
       booking.selectHub?.(chosenHub.id);
+      booking.setAreaQuery?.("");
+    } else if (trimmedQuery) {
+      booking.setSelectedHubId?.("all");
+      booking.setAreaQuery?.(trimmedQuery);
+    } else {
+      booking.setSelectedHubId?.("all");
+      booking.setAreaQuery?.("");
     }
-    booking.setAreaQuery?.("");
+
     booking.setPickupDate?.(pickupDate);
     booking.setDurationHours?.(Number(booking.durationHours || 3));
 
     const params = new URLSearchParams();
     if (resolvedPlace?.label) params.set("loc", resolvedPlace.label);
+    if (chosenHub?.id) params.set("hub", chosenHub.id);
     if (resolvedPlace?.lat != null && resolvedPlace?.lng != null) {
       params.set("lat", String(resolvedPlace.lat));
       params.set("lng", String(resolvedPlace.lng));
     }
     const queryStr = params.toString();
     navigate(queryStr ? `/vehicles?${queryStr}` : "/vehicles", {
-      state: resolvedPlace
-        ? { pickupLocation: resolvedPlace.label, selectedPlace: resolvedPlace }
-        : undefined,
+      state:
+        resolvedPlace || chosenHub
+          ? {
+              pickupLocation: resolvedPlace?.label || chosenHub?.name || "",
+              selectedPlace: resolvedPlace,
+              hubId: chosenHub?.id || "",
+            }
+          : undefined,
     });
   };
 

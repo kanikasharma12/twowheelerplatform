@@ -67,7 +67,6 @@ export default function VehiclesPage() {
 
   const [viewMode, setViewMode] = useState("list");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
-  const [syncedLocationKey, setSyncedLocationKey] = useState(location.key);
   const [selectedTypes, setSelectedTypes] = useState(() => {
     const incomingCat = location.state?.category;
     return incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
@@ -78,24 +77,74 @@ export default function VehiclesPage() {
   const [sortBy, setSortBy] = useState("popular");
   const [favourites, setFavourites] = useState({});
 
-  if (location.key !== syncedLocationKey) {
-    setSyncedLocationKey(location.key);
+  useEffect(() => {
     const incomingCat = location.state?.category;
     if (incomingCat !== undefined) {
+      setSelectedCategory(!incomingCat || incomingCat === "All" ? "All" : incomingCat);
       setSelectedTypes(
         incomingCat && incomingCat !== "All" && VEHICLE_TYPES.includes(incomingCat)
           ? [incomingCat]
           : []
       );
     }
-  }
+  }, [location.key, location.state, setSelectedCategory]);
 
   useEffect(() => {
-    const incomingCat = location.state?.category;
-    if (incomingCat !== undefined) {
-      setSelectedCategory(!incomingCat || incomingCat === "All" ? "All" : incomingCat);
+    const params = new URLSearchParams(location.search);
+    const hubParam = params.get("hub") || location.state?.hubId || "";
+    const locParam =
+      params.get("loc") ||
+      location.state?.pickupLocation ||
+      location.state?.selectedPlace?.label ||
+      "";
+    const latRaw = params.get("lat") ?? location.state?.selectedPlace?.lat;
+    const lngRaw = params.get("lng") ?? location.state?.selectedPlace?.lng;
+    const latNum = latRaw != null && latRaw !== "" ? Number(latRaw) : NaN;
+    const lngNum = lngRaw != null && lngRaw !== "" ? Number(lngRaw) : NaN;
+
+    if (!hubParam && !locParam && (!Number.isFinite(latNum) || !Number.isFinite(lngNum))) {
+      return;
     }
-  }, [location.state, setSelectedCategory]);
+
+    if (hubParam && (hubParam === "all" || (hubs || []).some((h) => h.id === hubParam))) {
+      setSelectedHubId?.(hubParam);
+      setAreaQuery?.("");
+      return;
+    }
+
+    if (Number.isFinite(latNum) && Number.isFinite(lngNum) && Array.isArray(hubs) && hubs.length > 0) {
+      const nearestHub = hubs.reduce((nearest, hub) => {
+        if (typeof hub.lat !== "number" || typeof hub.lng !== "number") return nearest;
+        const dHub = Math.hypot(hub.lat - latNum, hub.lng - lngNum);
+        const dNearest =
+          typeof nearest?.lat === "number" && typeof nearest?.lng === "number"
+            ? Math.hypot(nearest.lat - latNum, nearest.lng - lngNum)
+            : Infinity;
+        return dHub < dNearest ? hub : nearest;
+      }, hubs[0]);
+
+      if (nearestHub?.id) {
+        setSelectedHubId?.(nearestHub.id);
+        setAreaQuery?.("");
+        return;
+      }
+    }
+
+    if (locParam && Array.isArray(hubs)) {
+      const locLower = locParam.trim().toLowerCase();
+      const matchedHub = hubs.find((h) => {
+        const hay = `${h.name || ""} ${h.address || ""} ${h.city || ""}`.toLowerCase();
+        return hay.includes(locLower);
+      });
+      if (matchedHub?.id) {
+        setSelectedHubId?.(matchedHub.id);
+        setAreaQuery?.("");
+      } else {
+        setSelectedHubId?.("all");
+        setAreaQuery?.(locParam.trim());
+      }
+    }
+  }, [location.key, location.search, location.state, hubs, setSelectedHubId, setAreaQuery]);
 
   const handleCategoryPill = (cat) => {
     if (cat === "All") {
