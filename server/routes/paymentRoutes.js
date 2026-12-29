@@ -104,6 +104,22 @@ router.post("/verify", protect, async (req, res) => {
       return res.status(409).json({ success: false, message: "Booking is no longer awaiting payment" });
     }
 
+    const overlappingConfirmed = await Booking.findOne({
+      _id: { $ne: booking._id },
+      vehicle: booking.vehicle,
+      status: { $in: ["confirmed", "active"] },
+      pickupAt: { $lt: booking.dropAt },
+      dropAt: { $gt: booking.pickupAt },
+    }).select("_id");
+
+    if (overlappingConfirmed) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This vehicle was just confirmed for an overlapping time slot by another booking. Please contact support for a refund or pick another slot.",
+      });
+    }
+
     payment.razorpayPaymentId = razorpay_payment_id;
     payment.status = "paid";
     await payment.save();

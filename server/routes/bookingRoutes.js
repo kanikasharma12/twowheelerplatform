@@ -76,32 +76,122 @@ router.post("/", protect, async (req, res) => {
       });
     }
     const totalAmount = cleanRental + cleanDeposit;
-
-    const booking = await Booking.create({
-      user: userId,
+    const pendingHoldCutoff = new Date(Date.now() - 15 * 60 * 1000);
+    const overlapQuery = {
       vehicle: vehicleId,
-      hub,
-      pickupAt,
-      dropAt,
-      rentalAmount: cleanRental,
-      securityDepositAmount: cleanDeposit,
-      totalAmount,
-      status: "pending_payment",
-    });
+      pickupAt: { $lt: dropDate },
+      dropAt: { $gt: pickupDate },
+      $or: [
+        { status: { $in: ["confirmed", "active"] } },
+        { status: "pending_payment", createdAt: { $gte: pendingHoldCutoff } },
+      ],
+    };
 
-    const payment = await Payment.create({
-      bookingId: booking._id,
-      userId: userId,
-      rentalAmount: cleanRental,
-      securityDeposit: {
-        heldAmount: cleanDeposit,
-        releasedAmount: 0,
-        lateFeeDeducted: 0,
-        damageFeeDeducted: 0,
-        status: "held",
-      },
-      status: "pending",
-    });
+    const createBookingWithGuard = async (session = null) => {
+      const findOpts = session ? { session } : undefined;
+      const conflictingBooking = await Booking.findOne(overlapQuery, "_id status pickupAt dropAt", findOpts);
+      if (conflictingBooking) {
+        const conflictErr = new Error(
+          "This vehicle is already booked for the selected date/time slot. Please choose another time or vehicle."
+        );
+        conflictErr.statusCode = 409;
+        throw conflictErr;
+      }
+
+      const [createdBooking] = await Booking.create(
+        [
+          {
+            user: userId,
+            vehicle: vehicleId,
+            hub,
+            pickupAt: pickupDate,
+            dropAt: dropDate,
+            rentalAmount: cleanRental,
+            securityDepositAmount: cleanDeposit,
+            totalAmount,
+            status: "pending_payment",
+          },
+        ],
+        session ? { session } : undefined
+      );
+
+      if (!session) {
+        const raceConflict = await Booking.findOne({
+          ...overlapQuery,
+          _id: { $ne: createdBooking._id },
+          createdAt: { $lte: createdBooking.createdAt },
+        }).select("_id");
+        if (raceConflict && String(raceConflict._id) < String(createdBooking._id)) {
+          await Booking.findByIdAndDelete(createdBooking._id);
+          const conflictErr = new Error(
+            "This vehicle is already booked for the selected date/time slot. Please choose another time or vehicle."
+          );
+          conflictErr.statusCode = 409;
+          throw conflictErr;
+        }
+      }
+
+      let createdPayment;
+      try {
+        const [paymentDoc] = await Payment.create(
+          [
+            {
+              bookingId: createdBooking._id,
+              userId: userId,
+              rentalAmount: cleanRental,
+              securityDeposit: {
+                heldAmount: cleanDeposit,
+                releasedAmount: 0,
+                lateFeeDeducted: 0,
+                damageFeeDeducted: 0,
+                status: "held",
+              },
+              status: "pending",
+            },
+          ],
+          session ? { session } : undefined
+        );
+        createdPayment = paymentDoc;
+      } catch (paymentErr) {
+        if (!session) {
+          await Booking.findByIdAndDelete(createdBooking._id).catch(() => {});
+        }
+        throw paymentErr;
+      }
+
+      return { booking: createdBooking, payment: createdPayment };
+    };
+
+    let booking;
+    let payment;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const result = await createBookingWithGuard(session);
+        booking = result.booking;
+        payment = result.payment;
+      });
+    } catch (txErr) {
+      if (txErr.statusCode === 409) {
+        return res.status(409).json({ success: false, message: txErr.message });
+      }
+      if (txErr.code === 20 || /replica set|mongos|Transaction numbers/i.test(txErr.message || "")) {
+        try {
+          const fallbackResult = await createBookingWithGuard(null);
+          booking = fallbackResult.booking;
+          payment = fallbackResult.payment;
+        } catch (fallbackErr) {
+          if (fallbackErr.statusCode === 409) {
+            return res.status(409).json({ success: false, message: fallbackErr.message });
+          }
+          throw fallbackErr;
+        }
+      } else {
+        throw txErr;
+      }
+    } finally {
+      await session.endSession();
+    }
 
     res.status(201).json({
       success: true,
