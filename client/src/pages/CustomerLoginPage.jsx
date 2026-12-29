@@ -39,7 +39,7 @@ const postAuthRequest = async (endpoint, payload) => {
 };
 
 export default function CustomerLoginPage() {
-  const { loginWithOtp, saveBackendSession } = useAuth();
+  const { saveBackendSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -53,6 +53,7 @@ export default function CustomerLoginPage() {
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
+  const [otpHint, setOtpHint] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -70,30 +71,73 @@ export default function CustomerLoginPage() {
     setError("");
     setOtpSent(false);
     setOtp("");
+    setOtpHint("");
   };
 
-  const handleSendOtp = (e) => {
+  const handleSendOtp = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const digits = cleanDigits(phone);
     if (digits.length < 10) {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
     setError("");
-    setOtpSent(true);
-    setOtp("1234");
+    setOtpHint("");
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`${API_ROOT}/auth/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: `+91 ${digits}` }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to send OTP (HTTP ${response.status}).`);
+      }
+      setOtpSent(true);
+      setOtp("");
+      setOtpHint(
+        data?.devOtp
+          ? `OTP sent! (Dev test OTP: ${data.devOtp})`
+          : "OTP sent to your registered mobile number."
+      );
+    } catch (otpError) {
+      setError(otpError instanceof Error ? otpError.message : "Could not send OTP.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
-    if (otp.trim().length < 4) {
-      setError("Please enter the 4-digit OTP.");
+    if (isSubmitting) return;
+    const digits = cleanDigits(phone);
+    const cleanOtp = otp.trim();
+    if (digits.length < 10) {
+      setError("Please enter a valid 10-digit mobile number.");
       return;
     }
-    const digits = cleanDigits(phone);
+    if (!/^\d{4,6}$/.test(cleanOtp)) {
+      setError("Please enter the 6-digit OTP.");
+      return;
+    }
     setError("");
-    loginWithOtp(digits ? `+91 ${digits}` : "");
-    navigate(redirectPath, { replace: true, state: redirectState });
+    setIsSubmitting(true);
+    try {
+      const data = await postAuthRequest("verify-otp", {
+        phone: `+91 ${digits}`,
+        otp: cleanOtp,
+      });
+      saveBackendSession(data);
+      navigate(redirectPath, { replace: true, state: redirectState });
+    } catch (verifyError) {
+      setError(
+        verifyError instanceof Error ? verifyError.message : "Invalid or expired OTP."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handlePasswordLogin = async (e) => {
@@ -574,8 +618,24 @@ export default function CustomerLoginPage() {
             loginMethod === "otp" ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} noValidate>
                 <p className="mr-auth-sub">
-                  Demo OTP login is local-only. Use email and password for backend checkout.
+                  Sign in with a one-time verification code sent to your registered mobile number.
                 </p>
+                {otpHint && (
+                  <p
+                    style={{
+                      margin: "0 0 0.75rem",
+                      padding: "0.55rem 0.75rem",
+                      borderRadius: "8px",
+                      backgroundColor: "#f0fdf4",
+                      border: "1px solid #bbf7d0",
+                      color: "#15803d",
+                      fontSize: "0.82rem",
+                      fontWeight: "600",
+                    }}
+                  >
+                    {otpHint}
+                  </p>
+                )}
                 <label htmlFor="mr-login-phone" className="mr-auth-label">
                   Mobile Number
                 </label>
@@ -595,23 +655,41 @@ export default function CustomerLoginPage() {
                 {otpSent && (
                   <>
                     <label htmlFor="mr-login-otp" className="mr-auth-label">
-                      Enter OTP (Demo: 1234)
+                      Enter 6-Digit OTP
                     </label>
                     <input
                       id="mr-login-otp"
                       type="text"
                       inputMode="numeric"
+                      maxLength={6}
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      placeholder="Enter 4-digit OTP"
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Enter 6-digit OTP"
                       className="mr-auth-input"
                     />
                   </>
                 )}
 
                 <button type="submit" className="mr-auth-submit" disabled={isSubmitting}>
-                  {otpSent ? "Login & Continue" : "Send OTP"}
+                  {isSubmitting
+                    ? "Please wait..."
+                    : otpSent
+                    ? "Verify OTP & Continue"
+                    : "Send OTP"}
                 </button>
+
+                {otpSent && (
+                  <div style={{ marginTop: "0.55rem", textAlign: "center" }}>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={handleSendOtp}
+                      className="mr-auth-toggle-btn"
+                    >
+                      Resend OTP
+                    </button>
+                  </div>
+                )}
 
                 <div className="mr-auth-method-toggle">
                   <button

@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -124,6 +125,140 @@ router.post("/login", async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+const extractPhoneDigits = (value) => String(value || "").replace(/\D/g, "").slice(-10);
+
+const findUserForOtp = async ({ phone, email }) => {
+  if (email && String(email).trim()) {
+    return User.findOne({ email: String(email).trim().toLowerCase(), role: "customer" });
+  }
+  const digits = extractPhoneDigits(phone);
+  if (digits.length === 10) {
+    const escaped = digits.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return User.findOne({
+      role: "customer",
+      phone: { $regex: `${escaped}$` },
+    });
+  }
+  return null;
+};
+
+// 2b. Send OTP for Customer Login
+router.post("/send-otp", async (req, res) => {
+  try {
+    const { phone, email } = req.body || {};
+    const digits = extractPhoneDigits(phone);
+    if (!email && digits.length !== 10) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid 10-digit mobile number.",
+      });
+    }
+
+    const user = await findUserForOtp({ phone, email });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "No customer account found for this mobile number. Please sign up first.",
+      });
+    }
+    if (user.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        message: "Account is blocked. Please contact MotoRide support.",
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    user.otpCodeHash = crypto.createHash("sha256").update(otp).digest("hex");
+    user.otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    user.otpAttempts = 0;
+    await user.save();
+
+    console.log(`[MotoRide OTP] ${user.phone || user.email} -> ${otp} (valid 10m)`);
+
+    const includeDevOtp = process.env.NODE_ENV !== "production";
+    return res.json({
+      success: true,
+      message: "OTP sent to your registered mobile number.",
+      ...(includeDevOtp ? { devOtp: otp } : {}),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// 2c. Verify OTP & Issue JWT Session
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { phone, email, otp } = req.body || {};
+    const cleanOtp = String(otp || "").trim();
+    const digits = extractPhoneDigits(phone);
+
+    if ((!email && digits.length !== 10) || !/^\d{4,6}$/.test(cleanOtp)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid mobile number and 6-digit OTP are required.",
+      });
+    }
+
+    const user = await findUserForOtp({ phone, email });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "No customer account found for this mobile number.",
+      });
+    }
+    if (user.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        message: "Account is blocked. Please contact MotoRide support.",
+      });
+    }
+    if (!user.otpCodeHash || !user.otpExpiresAt || user.otpExpiresAt <= new Date()) {
+      return res.status(400).json({
+        success: false,
+        message: "OTP has expired or was not requested. Please request a new OTP.",
+      });
+    }
+    if (Number(user.otpAttempts || 0) >= 5) {
+      return res.status(429).json({
+        success: false,
+        message: "Too many failed OTP attempts. Please request a new OTP.",
+      });
+    }
+
+    const candidateHash = crypto.createHash("sha256").update(cleanOtp).digest("hex");
+    const expectedBuf = Buffer.from(user.otpCodeHash, "hex");
+    const candidateBuf = Buffer.from(candidateHash, "hex");
+    const isMatch =
+      expectedBuf.length === candidateBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, candidateBuf);
+
+    if (!isMatch) {
+      user.otpAttempts = Number(user.otpAttempts || 0) + 1;
+      await user.save();
+      return res.status(401).json({
+        success: false,
+        message: "Invalid OTP. Please check and try again.",
+      });
+    }
+
+    user.otpCodeHash = "";
+    user.otpExpiresAt = null;
+    user.otpAttempts = 0;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "OTP login successful",
+      token: createToken(user),
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 

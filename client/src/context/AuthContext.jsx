@@ -266,12 +266,18 @@ export function AuthProvider({ children }) {
     setToken("");
   };
 
-  const loginWithOtp = () => {
-    return {
-      ok: false,
-      error:
-        "Mobile OTP login is not enabled for live bookings. Please sign in with your Email & Password.",
-    };
+  const loginWithOtp = async ({ phone, otp }) => {
+    const response = await fetch(`${API_ROOT}/auth/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, otp }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.token || !data?.user) {
+      throw new Error(data?.message || `OTP verification failed (HTTP ${response.status}).`);
+    }
+    saveBackendSession(data);
+    return data;
   };
 
   const registerUser = ({ name, email, phone, emergencyContactName, emergencyContactPhone }) => {
