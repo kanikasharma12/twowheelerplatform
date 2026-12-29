@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
 import { clampNotPastDate, clampNotPastTimeForDate, getNowLocalTimeStr, getTodayLocalDateStr } from "../utils/dateUtils";
 import { calculateBaseRental, STANDARD_PRICING_TIERS } from "../utils/pricing";
@@ -66,6 +67,7 @@ const BANNER_BIKE =
 export default function VehiclesPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { wishlist = [], toggleWishlist } = useAuth();
   const {
     hubs,
     filteredHubs,
@@ -110,7 +112,6 @@ export default function VehiclesPage() {
   });
   const [priceRange, setPriceRange] = useState("all");
   const [sortBy, setSortBy] = useState("popular");
-  const [favourites, setFavourites] = useState({});
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -601,7 +602,8 @@ export default function VehiclesPage() {
                     pickupTime,
                     durationHours
                   );
-                  const liked = !!favourites[vehicle.id];
+                  const favId = String(vehicle._id || vehicle.id);
+                  const liked = wishlist.includes(favId);
                   const specTags = [...new Set(
                     (vehicle.specTags || [
                       vehicle.transmission,
@@ -629,9 +631,7 @@ export default function VehiclesPage() {
                         type="button"
                         aria-label={`Favourite ${vehicle.name}`}
                         className={`vehicles-fav-btn ${liked ? "is-liked" : ""}`}
-                        onClick={() =>
-                          setFavourites((prev) => ({ ...prev, [vehicle.id]: !prev[vehicle.id] }))
-                        }
+                        onClick={() => toggleWishlist?.(favId)}
                       >
                         {liked ? "♥" : "♡"}
                       </button>

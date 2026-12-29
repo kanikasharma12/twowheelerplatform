@@ -2,7 +2,7 @@
  * Booking Checkout page with backend booking creation, Razorpay order,
  * checkout popup, and payment signature verification.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
@@ -56,34 +56,54 @@ const readApiResponse = async (response, fallbackMessage) => {
   return data;
 };
 
+const CHECKOUT_DRAFT_KEY = "motoride_checkout_draft_v1";
+
+const readCheckoutDraft = () => {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCheckoutDraft = (draft) => {
+  try {
+    sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 export default function BookingCheckoutPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuth() || {};
   const booking = useBooking() || {};
 
+  const savedDraft = readCheckoutDraft();
   const user = auth.user || {
-    name: "Aarav Sharma",
-    email: "aarav.sharma@example.com",
-    phone: "+91 98765 43210",
+    name: "",
+    email: "",
+    phone: "",
     kycStatus: "pending",
     isAuthenticated: false,
   };
   const hubs = Array.isArray(booking.hubs) && booking.hubs.length > 0 ? booking.hubs : HUB_LOCATIONS;
 
   const todayDate = getTodayLocalDateStr();
-  const durationHours = Number(booking.durationHours ?? 3) || 3;
-  const helmetCount = Number(booking.helmetCount ?? 1) || 1;
-  const couponCode = booking.couponCode || "";
-  const pickupDate = clampNotPastDate(booking.pickupDate, todayDate) || todayDate;
-  const pickupTime = booking.pickupTime || "10:00";
+  const durationHours = Number(booking.durationHours ?? savedDraft?.durationHours ?? 3) || 3;
+  const helmetCount = Number(booking.helmetCount ?? savedDraft?.helmetCount ?? 1) || 1;
+  const couponCode = booking.couponCode || savedDraft?.couponCode || "";
+  const pickupDate = clampNotPastDate(booking.pickupDate || savedDraft?.pickupDate, todayDate) || todayDate;
+  const pickupTime = booking.pickupTime || savedDraft?.pickupTime || "10:00";
 
   const fleetList = (Array.isArray(booking.vehicles) ? booking.vehicles : []).filter(
     (item) => isMongoObjectId(item?._id)
   );
   const selectedVehicleCandidate = location.state?.vehicle || booking.selectedVehicle;
   const selectedVehicleKey =
-    selectedVehicleCandidate?._id || selectedVehicleCandidate?.id;
+    selectedVehicleCandidate?._id || selectedVehicleCandidate?.id || savedDraft?.vehicleId;
   const vehicle =
     fleetList.find((item) => String(item._id) === String(selectedVehicleKey)) ||
     fleetList[0] || {
@@ -97,7 +117,7 @@ export default function BookingCheckoutPage() {
       available: false,
     };
   const selectedHub =
-    hubs.find((h) => h.id === vehicle.hubId) ||
+    hubs.find((h) => h.id === (vehicle.hubId || savedDraft?.hubId)) ||
     booking.selectedHub ||
     booking.activeHub ||
     booking.hub ||
@@ -110,6 +130,32 @@ export default function BookingCheckoutPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isMongoObjectId(vehicle?._id)) {
+      writeCheckoutDraft({
+        vehicleId: vehicle._id,
+        hubId: selectedHub?.id || vehicle.hubId || "",
+        pickupDate,
+        pickupTime,
+        durationHours,
+        helmetCount,
+        couponCode,
+      });
+    }
+  }, [vehicle?._id, vehicle?.hubId, selectedHub?.id, pickupDate, pickupTime, durationHours, helmetCount, couponCode]);
+
+  useEffect(() => {
+    if (isTokenValid(auth?.token) && auth?.isCustomerLoggedIn) {
+      setNeedsLogin(false);
+      setErrorMsg((prev) =>
+        /please login with your email|session expired/i.test(prev) ? "" : prev
+      );
+      if (user?.name && !riderName) setRiderName(user.name);
+      if (user?.email && !riderEmail) setRiderEmail(user.email);
+      if (user?.phone && !riderPhone) setRiderPhone(user.phone);
+    }
+  }, [auth?.token, auth?.isCustomerLoggedIn, user?.name, user?.email, user?.phone, riderName, riderEmail, riderPhone]);
 
   const availability =
     typeof booking.checkVehicleAvailability === "function"
@@ -151,13 +197,20 @@ export default function BookingCheckoutPage() {
   };
 
   const handleAuthRequired = () => {
-    try {
-      localStorage.removeItem("token");
-    } catch {
-      // Ignore storage errors
+    if (isMongoObjectId(vehicle?._id)) {
+      writeCheckoutDraft({
+        vehicleId: vehicle._id,
+        hubId: selectedHub?.id || vehicle.hubId || "",
+        pickupDate,
+        pickupTime,
+        durationHours,
+        helmetCount,
+        couponCode,
+      });
     }
+    auth.logoutUser?.();
     setNeedsLogin(true);
-    setErrorMsg("Please login with your email and password to confirm your booking.");
+    setErrorMsg("Your session expired or is missing. Please sign in with your email and password to confirm your booking.");
   };
 
   const handleConfirmBooking = async (e) => {
@@ -409,6 +462,22 @@ export default function BookingCheckoutPage() {
                 {availability.available ? "Slot Available" : availability.reason}
               </span>
             </div>
+
+            {location.state?.tourPackage && (
+              <div
+                style={{
+                  padding: "0.5rem 0.75rem",
+                  borderRadius: "8px",
+                  backgroundColor: "#f0fdf4",
+                  border: "1px solid #bbf7d0",
+                  color: "#15803d",
+                  fontSize: "0.8rem",
+                  fontWeight: "600",
+                }}
+              >
+                Tour Package: <strong>{location.state.tourPackage.title}</strong> ({location.state.tourPackage.durationLabel})
+              </div>
+            )}
 
             {vehicle.image && (
               <img

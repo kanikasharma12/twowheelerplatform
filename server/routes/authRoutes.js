@@ -1,5 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
+const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -29,6 +30,7 @@ const serializeUser = (user) => ({
   kycStatus: user.isBlocked ? "blocked" : user.kycStatus,
   kycRejectionReason: user.kycRejectionReason || "",
   isBlocked: Boolean(user.isBlocked),
+  wishlist: Array.isArray(user.wishlist) ? user.wishlist.map((id) => String(id)) : [],
 });
 
 // 1. Register Customer or Admin
@@ -467,6 +469,44 @@ router.put("/kyc", protect, async (req, res) => {
           ? "KYC details saved."
           : "KYC submitted for verification.",
       user: serializeUser(updatedUser),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.get("/wishlist", protect, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("wishlist");
+    const wishlist = Array.isArray(user?.wishlist)
+      ? user.wishlist.map((id) => String(id))
+      : [];
+    return res.json({ success: true, wishlist });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.patch("/wishlist/:vehicleId", protect, async (req, res) => {
+  try {
+    const { vehicleId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(vehicleId)) {
+      return res.status(400).json({ success: false, message: "Invalid vehicle ID" });
+    }
+    const user = await User.findById(req.user._id).select("wishlist");
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    const current = Array.isArray(user.wishlist) ? user.wishlist.map((id) => String(id)) : [];
+    const exists = current.includes(String(vehicleId));
+    user.wishlist = exists
+      ? current.filter((id) => id !== String(vehicleId))
+      : [...current, String(vehicleId)];
+    await user.save();
+    return res.json({
+      success: true,
+      saved: !exists,
+      wishlist: user.wishlist.map((id) => String(id)),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

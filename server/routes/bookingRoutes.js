@@ -360,4 +360,85 @@ router.patch("/:id/extend", protect, async (req, res) => {
   }
 });
 
+// Customer: Get single booking detail
+router.get("/:id", protect, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+    const booking = await Booking.findById(req.params.id).populate("vehicle").lean();
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+    const userId = req.user?._id || req.user?.id;
+    if (String(booking.user) !== String(userId) && req.user?.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Not authorized to view this booking" });
+    }
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+    return res.json({
+      success: true,
+      booking: {
+        ...booking,
+        payment: payment || null,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Customer: Cancel booking before pickup
+router.patch("/:id/cancel", protect, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID" });
+    }
+    const booking = await Booking.findById(req.params.id).populate("vehicle");
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+    const userId = req.user?._id || req.user?.id;
+    if (String(booking.user) !== String(userId) && req.user?.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Not authorized to cancel this booking" });
+    }
+    if (["active", "completed", "cancelled"].includes(booking.status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot cancel a booking that is already ${booking.status}.`,
+      });
+    }
+
+    booking.status = "cancelled";
+    await booking.save();
+
+    const payment = await Payment.findOne({ bookingId: booking._id });
+    if (payment) {
+      if (payment.status === "paid") {
+        payment.status = "refunded";
+        payment.refundedAmount = Number(payment.rentalAmount || 0);
+        if (payment.securityDeposit) {
+          payment.securityDeposit.releasedAmount = Number(payment.securityDeposit.heldAmount || 0);
+          payment.securityDeposit.status = "settled";
+        }
+      } else if (payment.securityDeposit) {
+        payment.securityDeposit.status = "settled";
+      }
+      await payment.save();
+    }
+
+    return res.json({
+      success: true,
+      message: "Booking cancelled successfully.",
+      booking: {
+        ...booking.toObject(),
+        payment: payment ? payment.toObject() : null,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

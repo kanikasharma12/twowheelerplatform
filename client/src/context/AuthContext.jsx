@@ -4,6 +4,7 @@ import { API_ROOT, SESSION_EXPIRED_EVENT } from "../utils/apiBase";
 const AuthContext = createContext(null);
 const STORAGE_KEY = "motoride_auth_v1";
 const ADMIN_STORAGE_KEY = "motoride_admin_auth_v1";
+const WISHLIST_STORAGE_KEY = "motoride_wishlist_v1";
 
 const INITIAL_DIRECTORY = [
   {
@@ -193,6 +194,23 @@ export function AuthProvider({ children }) {
       ? "Your session has expired. Please log in again."
       : "";
   });
+  const [wishlist, setWishlist] = useState(() => {
+    try {
+      const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlist));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [wishlist]);
 
   const hasValidToken = isJwtValid(token);
   const isCustomerAuthenticated = Boolean(customerSession.isAuthenticated && hasValidToken);
@@ -211,6 +229,38 @@ export function AuthProvider({ children }) {
   const clearSessionExpiredMessage = useCallback(() => {
     setSessionExpiredMessage("");
   }, []);
+
+  const toggleWishlist = useCallback(
+    async (vehicleId) => {
+      const idStr = String(vehicleId || "").trim();
+      if (!idStr) return;
+      setWishlist((prev) =>
+        prev.includes(idStr) ? prev.filter((id) => id !== idStr) : [...prev, idStr]
+      );
+
+      const activeToken = token || localStorage.getItem("token") || "";
+      if (!activeToken || !customerSession.isAuthenticated || !/^[a-f\d]{24}$/i.test(idStr)) {
+        return;
+      }
+      try {
+        const response = await fetch(`${API_ROOT}/auth/wishlist/${idStr}`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${activeToken}` },
+        });
+        if (response.status === 401) {
+          expireCustomerSession();
+          return;
+        }
+        const data = await response.json().catch(() => null);
+        if (response.ok && Array.isArray(data?.wishlist)) {
+          setWishlist(data.wishlist.map(String));
+        }
+      } catch {
+        // Keep optimistic local wishlist when offline
+      }
+    },
+    [token, customerSession.isAuthenticated, expireCustomerSession]
+  );
 
   useEffect(() => {
     const onSessionExpired = () => expireCustomerSession();
@@ -283,6 +333,9 @@ export function AuthProvider({ children }) {
     localStorage.setItem("token", authToken);
     setToken(authToken);
     setSessionExpiredMessage("");
+    if (Array.isArray(authenticatedUser.wishlist)) {
+      setWishlist(authenticatedUser.wishlist.map(String));
+    }
     setUsers((prev) => {
       const existingIndex = prev.findIndex(
         (item) =>
@@ -440,6 +493,9 @@ export function AuthProvider({ children }) {
         if (existingIndex < 0) return [mapped, ...prev];
         return prev.map((item, idx) => (idx === existingIndex ? mapped : item));
       });
+      if (Array.isArray(remoteUser.wishlist)) {
+        setWishlist(remoteUser.wishlist.map(String));
+      }
       return { ok: true, user: remoteUser };
     } catch (error) {
       return { ok: false, error: error?.message || "Network error refreshing profile." };
@@ -609,6 +665,8 @@ export function AuthProvider({ children }) {
         user,
         token,
         users,
+        wishlist,
+        toggleWishlist,
         sessionExpiredMessage,
         clearSessionExpiredMessage,
         isCustomerLoggedIn: isCustomerAuthenticated,

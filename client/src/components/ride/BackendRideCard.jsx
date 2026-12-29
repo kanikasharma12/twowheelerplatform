@@ -39,6 +39,7 @@ export default function BackendRideCard({
   const canShowInvoice =
     paymentStatus === "paid" || ["confirmed", "active", "completed"].includes(booking.status);
   const canUseRideActions = ["confirmed", "active"].includes(booking.status);
+  const canCancelBooking = ["pending_payment", "confirmed"].includes(booking.status);
 
   const savedChecklist = booking.preRideChecklist;
   const savedExt = booking.extensionRequest;
@@ -65,6 +66,8 @@ export default function BackendRideCard({
     toLocalDatetimeInputStr(new Date(minExtendMs + 2 * 60 * 60 * 1000))
   );
   const [extendSaving, setExtendSaving] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
@@ -175,6 +178,39 @@ export default function BackendRideCard({
       setFeedback({ type: "error", text: err instanceof Error ? err.message : "Could not submit extension." });
     } finally {
       setExtendSaving(false);
+    }
+  };
+
+  const handleCancelBooking = async () => {
+    if (cancelling) return;
+    setFeedback({ type: "", text: "" });
+    setCancelling(true);
+    try {
+      const response = await fetch(`${API_ROOT}/bookings/${booking._id}/cancel`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        notifySessionExpired();
+        throw new Error("Your session has expired. Please log in again.");
+      }
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to cancel booking (HTTP ${response.status})`);
+      }
+      onBookingUpdated(data.booking);
+      setConfirmingCancel(false);
+      setFeedback({ type: "success", text: "Booking cancelled successfully." });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not cancel booking.",
+      });
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -352,6 +388,62 @@ export default function BackendRideCard({
           >
             {showExtend ? "Cancel Extension" : "Request Extension"}
           </button>
+        )}
+        {canCancelBooking && !confirmingCancel && (
+          <button
+            type="button"
+            onClick={() => setConfirmingCancel(true)}
+            style={{
+              padding: "0.45rem 0.85rem",
+              borderRadius: "8px",
+              border: "1px solid #fecaca",
+              backgroundColor: "#fef2f2",
+              color: "#b91c1c",
+              fontWeight: "600",
+              fontSize: "0.82rem",
+              cursor: "pointer",
+            }}
+          >
+            Cancel Booking
+          </button>
+        )}
+        {canCancelBooking && confirmingCancel && (
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={handleCancelBooking}
+              style={{
+                padding: "0.45rem 0.85rem",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#dc2626",
+                color: "#ffffff",
+                fontWeight: "700",
+                fontSize: "0.82rem",
+                cursor: cancelling ? "wait" : "pointer",
+              }}
+            >
+              {cancelling ? "Cancelling..." : "Confirm Cancel"}
+            </button>
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => setConfirmingCancel(false)}
+              style={{
+                padding: "0.45rem 0.75rem",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#475569",
+                fontWeight: "600",
+                fontSize: "0.82rem",
+                cursor: "pointer",
+              }}
+            >
+              Keep Ride
+            </button>
+          </div>
         )}
       </div>
 

@@ -28,7 +28,7 @@ const PRICING_PLANS = [
     price: "₹1,899",
     unit: "/week",
     popular: true,
-    hoursPreset: 24,
+    hoursPreset: 168,
     features: ["Free Helmet", "24/7 Priority Support", "Unlimited Kilometres"],
   },
   {
@@ -37,7 +37,7 @@ const PRICING_PLANS = [
     price: "₹3,499",
     unit: "/month",
     popular: false,
-    hoursPreset: 24,
+    hoursPreset: 720,
     features: ["Free Helmet", "24/7 Priority Support", "Maintenance Included"],
   },
 ];
@@ -51,7 +51,7 @@ export default function PricingPage() {
     setSelectedPlan(planName);
     booking.setDurationHours?.(hoursPreset);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    navigate("/vehicles");
+    navigate("/vehicles", { state: { selectedPlan: planName, durationHours: hoursPreset } });
   };
 
   return (

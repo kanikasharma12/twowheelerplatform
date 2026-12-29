@@ -1,22 +1,53 @@
 /**
- * Coupon code input box for applying promotional discounts with live validation (PAY-02).
+ * Coupon code input box for applying promotional discounts with live backend validation (PAY-02).
  */
 import { useState } from "react";
 import { useBooking } from "../../context/BookingContext";
+import { API_ROOT } from "../../utils/apiBase";
 
-export default function CouponBox({ couponCode = "", setCouponCode }) {
+export default function CouponBox({ couponCode = "", setCouponCode, bookingAmount = 0 }) {
   const booking = useBooking() || {};
   const coupons = Array.isArray(booking.coupons) ? booking.coupons : [];
 
   const [inputVal, setInputVal] = useState(couponCode);
   const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
+  const [isChecking, setIsChecking] = useState(false);
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const clean = inputVal.trim().toUpperCase();
     if (!clean) {
       setCouponCode?.("");
       setStatusMsg({ type: "", text: "" });
       return;
+    }
+
+    setIsChecking(true);
+    try {
+      const response = await fetch(`${API_ROOT}/coupons/validate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean, bookingAmount }),
+      });
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.success && data?.coupon) {
+        const c = data.coupon;
+        setCouponCode?.(clean);
+        const desc =
+          c.discountType === "flat"
+            ? `Rs. ${c.value} flat off`
+            : `${c.value}% off${c.maxDiscount ? ` (up to Rs. ${c.maxDiscount})` : ""}`;
+        setStatusMsg({ type: "success", text: `${clean} applied (${desc})` });
+        return;
+      }
+      if (data?.message) {
+        setCouponCode?.("");
+        setStatusMsg({ type: "error", text: data.message });
+        return;
+      }
+    } catch {
+      // Fall back to local coupon list only if server is unreachable
+    } finally {
+      setIsChecking(false);
     }
 
     const match = coupons.find((c) => String(c.code).toUpperCase() === clean);
@@ -56,7 +87,7 @@ export default function CouponBox({ couponCode = "", setCouponCode }) {
           type="text"
           value={inputVal}
           onChange={(e) => setInputVal(e.target.value)}
-          placeholder="Try RIDE10 or FIRST50"
+          placeholder="Try NY2027, RIDE10 or FIRST50"
           style={{
             flex: 1,
             padding: "0.48rem 0.65rem",
@@ -68,6 +99,7 @@ export default function CouponBox({ couponCode = "", setCouponCode }) {
         <button
           type="button"
           onClick={handleApply}
+          disabled={isChecking}
           style={{
             padding: "0.48rem 0.85rem",
             borderRadius: "6px",
@@ -76,10 +108,10 @@ export default function CouponBox({ couponCode = "", setCouponCode }) {
             color: "#ffffff",
             fontWeight: "600",
             fontSize: "0.84rem",
-            cursor: "pointer",
+            cursor: isChecking ? "wait" : "pointer",
           }}
         >
-          Apply
+          {isChecking ? "Checking..." : "Apply"}
         </button>
       </div>
       {statusMsg.text && (

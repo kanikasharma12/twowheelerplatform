@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import {
   calculateBaseRental,
@@ -24,10 +25,10 @@ const SCENIC_BIKE_CARD =
 export default function VehicleDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { wishlist = [], toggleWishlist } = useAuth();
   const booking = useBooking() || {};
 
   const [activeTab, setActiveTab] = useState("description");
-  const [liked, setLiked] = useState(false);
 
   const hubs =
     Array.isArray(booking.hubs) && booking.hubs.length > 0
@@ -164,7 +165,7 @@ export default function VehicleDetailPage() {
         <button
           type="button"
           aria-label="Toggle wishlist"
-          onClick={() => setLiked((p) => !p)}
+          onClick={() => toggleWishlist?.(String(vehicle._id || vehicle.id))}
           style={{
             position: "absolute",
             top: "14px",
@@ -174,12 +175,12 @@ export default function VehicleDetailPage() {
             borderRadius: "50%",
             border: "1px solid #e2e8f0",
             backgroundColor: "rgba(255, 255, 255, 0.94)",
-            color: liked ? "#dc2626" : "#475569",
+            color: wishlist.includes(String(vehicle._id || vehicle.id)) ? "#dc2626" : "#475569",
             fontSize: "1rem",
             cursor: "pointer",
           }}
         >
-          {liked ? "♥" : "♡"}
+          {wishlist.includes(String(vehicle._id || vehicle.id)) ? "♥" : "♡"}
         </button>
       </div>
 
@@ -251,19 +252,37 @@ export default function VehicleDetailPage() {
               </>
             )}
             Hub: <strong>{vehicle.hubName || selectedHub?.name || "Not specified"}</strong>
-            {selectedHub?.lat && (
-              <>
-                {" "}•{" "}
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedHub.lat},${selectedHub.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: "#16A34A", fontWeight: "700", textDecoration: "none" }}
-                >
-                  Directions
-                </a>
-              </>
-            )}
+            {(() => {
+              const hasCoords =
+                selectedHub?.lat != null &&
+                selectedHub?.lng != null &&
+                selectedHub?.lat !== "" &&
+                selectedHub?.lng !== "" &&
+                Number.isFinite(Number(selectedHub.lat)) &&
+                Number.isFinite(Number(selectedHub.lng));
+              const fallbackAddress = String(
+                selectedHub?.address || selectedHub?.name || vehicle.hubName || ""
+              ).trim();
+              const dirUrl = hasCoords
+                ? `https://www.google.com/maps/dir/?api=1&destination=${Number(selectedHub.lat)},${Number(selectedHub.lng)}`
+                : fallbackAddress
+                ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(fallbackAddress)}`
+                : "";
+              if (!dirUrl) return null;
+              return (
+                <>
+                  {" "}•{" "}
+                  <a
+                    href={dirUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: "#16A34A", fontWeight: "700", textDecoration: "none" }}
+                  >
+                    Directions
+                  </a>
+                </>
+              );
+            })()}
           </div>
 
           <div style={{ marginBottom: "0.85rem", fontVariantNumeric: "tabular-nums" }}>
