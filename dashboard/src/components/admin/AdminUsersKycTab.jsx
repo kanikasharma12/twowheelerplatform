@@ -346,47 +346,51 @@ export default function AdminUsersKycTab() {
           </table>
         </div>
 
-        <div className="mra-pagination-bar">
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.65rem" }}>
-            <span className="mra-pagination-info">
-              Showing {filteredRecords.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
-              {Math.min(safePage * pageSize, filteredRecords.length)} of {filteredRecords.length} riders
-            </span>
-            <select
-              className="mr-adm-filter-select mra-footer-page-select"
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              aria-label="Rows per page"
-              title="Rows per page"
-            >
-              {[10, 25, 50].map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
+        {filteredRecords.length > 0 && (
+          <div className="mra-pricing-pagination">
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+              <span className="mra-muted" style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                Showing {(safePage - 1) * pageSize + 1}–
+                {Math.min(safePage * pageSize, filteredRecords.length)} of {filteredRecords.length} riders
+              </span>
+              <select
+                className="mr-adm-filter-select mra-footer-page-select"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                aria-label="Rows per page"
+                title="Rows per page"
+              >
+                {[10, 25, 50].map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </div>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155", whiteSpace: "nowrap" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
           </div>
-          <div className="mra-pagination-controls">
-            <button
-              type="button"
-              className="mr-adm-btn-secondary"
-              disabled={safePage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span className="mra-pagination-page">Page {safePage} of {totalPages}</span>
-            <button
-              type="button"
-              className="mr-adm-btn-secondary"
-              disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        )}
       </section>
 
       {/* Selected Rider DL/ID Inspection Modal */}

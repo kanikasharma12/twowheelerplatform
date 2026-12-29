@@ -93,6 +93,12 @@ export default function AdminVehiclesTab() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [viewTarget, setViewTarget] = useState(null);
   const [uploadError, setUploadError] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedVehicles = vehicles.slice((safePage - 1) * pageSize, safePage * pageSize);
   const [actionMessage, setActionMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -241,7 +247,7 @@ export default function AdminVehiclesTab() {
         {vehiclesLoading && vehicles.length === 0 ? (
           <p className="mra-muted">Loading vehicles from backend...</p>
         ) : null}
-        {vehicles.map((vehicle) => {
+        {pagedVehicles.map((vehicle) => {
           const uploadedDocsCount = DOCUMENT_TYPES.filter(([key]) =>
             Boolean(vehicle.documents?.[key])
           ).length;
@@ -352,6 +358,53 @@ export default function AdminVehiclesTab() {
           );
         })}
       </section>
+
+      {vehicles.length > 0 && (
+        <section className="mr-adm-panel" style={{ paddingTop: "0.75rem", paddingBottom: "0.75rem" }}>
+          <div className="mra-pricing-pagination" style={{ marginTop: 0, paddingTop: 0, borderTop: "none" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+              <span className="mra-muted" style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, vehicles.length)} of {vehicles.length} vehicles
+              </span>
+              <select
+                className="mr-adm-filter-select mra-footer-page-select"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                aria-label="Vehicles per page"
+                title="Vehicles per page"
+              >
+                {[10, 25, 50].map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </div>
+            <div className="mra-actions">
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155", whiteSpace: "nowrap" }}>
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="mr-adm-btn-secondary"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Add / Edit Vehicle Modal */}
       {vehicleModalOpen && (
