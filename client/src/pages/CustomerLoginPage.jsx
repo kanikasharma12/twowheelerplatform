@@ -39,13 +39,16 @@ const postAuthRequest = async (endpoint, payload) => {
 };
 
 export default function CustomerLoginPage() {
-  const { saveBackendSession } = useAuth();
+  const { saveBackendSession, sessionExpiredMessage, clearSessionExpiredMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const intendedTarget = location.state?.from;
   const redirectPath = intendedTarget?.pathname || "/vehicles";
   const redirectState = intendedTarget?.state;
+  const expiredBannerText =
+    sessionExpiredMessage ||
+    (location.state?.sessionExpired ? "Your session has expired. Please log in again." : "");
 
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [loginMethod, setLoginMethod] = useState("password"); // "otp" | "password" | "forgot"
@@ -236,6 +239,7 @@ export default function CustomerLoginPage() {
         otp: cleanOtp,
       });
       saveBackendSession(data);
+      clearSessionExpiredMessage?.();
       navigate(redirectPath, { replace: true, state: redirectState });
     } catch (verifyError) {
       setError(
@@ -265,6 +269,7 @@ export default function CustomerLoginPage() {
         password,
       });
       saveBackendSession(data);
+      clearSessionExpiredMessage?.();
       navigate(redirectPath, { replace: true, state: redirectState });
     } catch (loginError) {
       setError(
@@ -718,6 +723,23 @@ export default function CustomerLoginPage() {
             </button>
           </div>
 
+          {expiredBannerText && !error && (
+            <p
+              role="alert"
+              style={{
+                margin: "0 0 0.85rem",
+                padding: "0.6rem 0.75rem",
+                borderRadius: "8px",
+                backgroundColor: "#fffbeb",
+                border: "1px solid #fde68a",
+                color: "#92400e",
+                fontSize: "0.84rem",
+                fontWeight: "600",
+              }}
+            >
+              {expiredBannerText}
+            </p>
+          )}
           {error && <p className="mr-auth-error">{error}</p>}
           {successMsg && (
             <p

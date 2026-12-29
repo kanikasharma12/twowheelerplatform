@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
-import { API_ROOT } from "../utils/apiBase";
+import { API_ROOT, notifySessionExpired } from "../utils/apiBase";
 import { calculateFinalRideBill } from "../utils/pricing";
 import { getTodayLocalDateStr } from "../utils/dateUtils";
 import ActiveRideTimer from "../components/ride/ActiveRideTimer";
@@ -83,6 +83,10 @@ export default function MyRidesPage() {
           data = await response.json();
         } catch {
           throw new Error("The server returned an invalid booking response.");
+        }
+        if (response.status === 401) {
+          notifySessionExpired();
+          throw new Error("Your session has expired. Please log in again.");
         }
         if (!response.ok) {
           throw new Error(data?.message || `Booking request failed (HTTP ${response.status})`);

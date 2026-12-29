@@ -43,11 +43,17 @@ function ScrollToHash() {
 }
 
 function CustomerRoute({ children }) {
-  const { isCustomerLoggedIn } = useAuth();
+  const { isCustomerLoggedIn, sessionExpiredMessage } = useAuth();
   const location = useLocation();
 
   if (!isCustomerLoggedIn) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location, sessionExpired: Boolean(sessionExpiredMessage) }}
+        replace
+      />
+    );
   }
 
   return children;

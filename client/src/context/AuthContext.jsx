@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { API_ROOT } from "../utils/apiBase";
+import { API_ROOT, SESSION_EXPIRED_EVENT } from "../utils/apiBase";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "motoride_auth_v1";
@@ -167,21 +167,56 @@ export function AuthProvider({ children }) {
       licenseExpiry: u.licenseExpiry || byId.get(u.id)?.licenseExpiry || "2028-06-30",
     }));
   });
-  const [customerSession, setCustomerSession] = useState(
-    saved?.customerSession || { isAuthenticated: false, userId: INITIAL_DIRECTORY[0].id }
-  );
-  const [staffSession, setStaffSession] = useState(
-    saved?.staffSession || { isAuthenticated: false, staff: null }
-  );
   const [token, setToken] = useState(() => {
     const direct = loadSavedToken();
     if (direct) return direct;
     return isJwtValid(saved?.token) ? saved.token : "";
   });
+  const [customerSession, setCustomerSession] = useState(() => {
+    const initialToken = loadSavedToken() || (isJwtValid(saved?.token) ? saved.token : "");
+    if (!saved?.customerSession) {
+      return { isAuthenticated: false, userId: INITIAL_DIRECTORY[0].id };
+    }
+    return {
+      ...saved.customerSession,
+      isAuthenticated: Boolean(saved.customerSession.isAuthenticated && isJwtValid(initialToken)),
+    };
+  });
+  const [staffSession, setStaffSession] = useState(
+    saved?.staffSession || { isAuthenticated: false, staff: null }
+  );
   const [adminSession, setAdminSession] = useState(() => loadSavedAdminSession());
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState(() => {
+    const hadSession = Boolean(saved?.customerSession?.isAuthenticated);
+    const initialToken = loadSavedToken() || (isJwtValid(saved?.token) ? saved.token : "");
+    return hadSession && !isJwtValid(initialToken)
+      ? "Your session has expired. Please log in again."
+      : "";
+  });
 
   const hasValidToken = isJwtValid(token);
   const isCustomerAuthenticated = Boolean(customerSession.isAuthenticated && hasValidToken);
+
+  const expireCustomerSession = useCallback((message = "Your session has expired. Please log in again.") => {
+    try {
+      localStorage.removeItem("token");
+    } catch {
+      // Ignore storage errors
+    }
+    setToken("");
+    setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
+    setSessionExpiredMessage(message);
+  }, []);
+
+  const clearSessionExpiredMessage = useCallback(() => {
+    setSessionExpiredMessage("");
+  }, []);
+
+  useEffect(() => {
+    const onSessionExpired = () => expireCustomerSession();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+  }, [expireCustomerSession]);
 
   useEffect(() => {
     try {
@@ -247,6 +282,7 @@ export function AuthProvider({ children }) {
 
     localStorage.setItem("token", authToken);
     setToken(authToken);
+    setSessionExpiredMessage("");
     setUsers((prev) => {
       const existingIndex = prev.findIndex(
         (item) =>
@@ -371,8 +407,7 @@ export function AuthProvider({ children }) {
         },
       });
       if (response.status === 401) {
-        clearBackendSession();
-        setCustomerSession((prev) => ({ ...prev, isAuthenticated: false }));
+        expireCustomerSession();
         return { ok: false, unauthorized: true };
       }
       const data = await response.json().catch(() => ({}));
@@ -409,7 +444,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       return { ok: false, error: error?.message || "Network error refreshing profile." };
     }
-  }, [token, customerSession.isAuthenticated]);
+  }, [token, customerSession.isAuthenticated, expireCustomerSession]);
 
   useEffect(() => {
     if (token && customerSession.isAuthenticated) {
@@ -456,6 +491,14 @@ export function AuthProvider({ children }) {
           }),
         });
         const data = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          expireCustomerSession();
+          return {
+            ok: false,
+            unauthorized: true,
+            error: "Your session has expired. Please log in again.",
+          };
+        }
         if (!response.ok || !data?.user) {
           return {
             ok: false,
@@ -566,6 +609,8 @@ export function AuthProvider({ children }) {
         user,
         token,
         users,
+        sessionExpiredMessage,
+        clearSessionExpiredMessage,
         isCustomerLoggedIn: isCustomerAuthenticated,
         isStaffLoggedIn: staffSession.isAuthenticated,
         staffUser: staffSession.staff,

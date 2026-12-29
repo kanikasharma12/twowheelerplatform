@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_ROOT } from "../../utils/apiBase";
+import { API_ROOT, notifySessionExpired } from "../../utils/apiBase";
 import { toLocalDatetimeInputStr } from "../../utils/dateUtils";
 
 const CHECKLIST_ITEMS = [
@@ -106,6 +106,10 @@ export default function BackendRideCard({
         body: JSON.stringify({ items: selectedItems, photos, notes }),
       });
       const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        notifySessionExpired();
+        throw new Error("Your session has expired. Please log in again.");
+      }
       if (!response.ok) {
         throw new Error(data?.message || `Failed to save checklist (HTTP ${response.status})`);
       }
@@ -157,6 +161,10 @@ export default function BackendRideCard({
         body: JSON.stringify({ requestedDropAt: new Date(requestedDropAt).toISOString() }),
       });
       const data = await response.json().catch(() => null);
+      if (response.status === 401) {
+        notifySessionExpired();
+        throw new Error("Your session has expired. Please log in again.");
+      }
       if (!response.ok) {
         throw new Error(data?.message || `Failed to request extension (HTTP ${response.status})`);
       }
