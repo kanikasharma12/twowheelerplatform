@@ -1402,4 +1402,83 @@
   .mr-benefits-grid {
     grid-template-columns: 1fr;
   }
+
+  .mr-offers-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact 3-Card Offers Row */
+.mr-offers-strip {
+  width: 100%;
+  background-color: #ffffff;
+  padding: 1.4rem 0 0.25rem;
+}
+
+.mr-offers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.95rem;
+}
+
+.mr-offer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: 12px;
+  background-color: #f3faf6;
+  border: 1px solid #dcfce7;
+  text-decoration: none;
+  text-align: left;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mr-offer-card:hover {
+  transform: translateY(-2px);
+  border-color: #86efac;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.08);
+}
+
+.mr-offer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mr-offer-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  color: #15803d;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mr-offer-cta {
+  color: #16a34a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mr-offer-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .mr-offers-grid {
+    grid-template-columns: 1fr;
+  }
 }

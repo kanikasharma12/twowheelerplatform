@@ -83,6 +83,48 @@ export default function HomePage() {
     .filter((vehicle) => vehicle && vehicle.available !== false && !vehicle.retired)
     .slice(0, 5);
 
+  const fallbackOffers = [
+    {
+      id: "offer-first-ride",
+      badge: "FIRST50",
+      headline: "Flat ₹50 off on your first city ride",
+      to: "/vehicles",
+    },
+    {
+      id: "offer-weekend",
+      badge: "MULTI-DAY",
+      headline: "Save up to 15% on weekend & 24h+ trips",
+      to: "/vehicles",
+    },
+    {
+      id: "offer-zero-dep",
+      badge: "EXPRESS HUBS",
+      headline: "Low & zero-deposit scooters at select hubs",
+      to: "/vehicles?category=Scooter",
+    },
+  ];
+
+  const dynamicCouponOffers = (Array.isArray(booking.coupons) ? booking.coupons : [])
+    .filter((c) => c && c.active !== false && c.code)
+    .slice(0, 3)
+    .map((c) => ({
+      id: `coupon-${c.code}`,
+      badge: String(c.code).toUpperCase(),
+      headline:
+        c.description?.trim() ||
+        (c.discountType === "flat"
+          ? `Flat ₹${c.value} off on two-wheeler bookings`
+          : `Get ${c.value}% off${c.maxDiscount ? ` (up to ₹${c.maxDiscount})` : ""} on rides`),
+      to: "/vehicles",
+    }));
+
+  const homeOffers = [
+    ...dynamicCouponOffers,
+    ...fallbackOffers.filter(
+      (fb) => !dynamicCouponOffers.some((dyn) => dyn.badge === fb.badge)
+    ),
+  ].slice(0, 3);
+
   const todayDate = getTodayLocalDateStr();
   const [locationQuery, setLocationQuery] = useState("");
   const [selectedPlace, setSelectedPlace] = useState(null);
@@ -466,6 +508,25 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 1B. COMPACT OFFERS ROW */}
+      <section className="mr-offers-strip" aria-label="Current Offers">
+        <div className="mr-container">
+          <div className="mr-offers-grid">
+            {homeOffers.map((offer) => (
+              <Link key={offer.id} to={offer.to} className="mr-offer-card">
+                <div className="mr-offer-top">
+                  <span className="mr-offer-badge">{offer.badge}</span>
+                  <span className="mr-offer-cta">View Bikes →</span>
+                </div>
+                <p className="mr-offer-title" title={offer.headline}>
+                  {offer.headline}
+                </p>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
