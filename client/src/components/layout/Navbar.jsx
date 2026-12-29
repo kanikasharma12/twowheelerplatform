@@ -447,16 +447,16 @@ export default function Navbar() {
                   className="mr-navbar-alerts-btn"
                   style={{
                     border:
-                      unreadNotificationCount > 0
+                      isCustomerLoggedIn && unreadNotificationCount > 0
                         ? "1px solid #bbf7d0"
                         : "1px solid #e2e8f0",
                     backgroundColor:
-                      unreadNotificationCount > 0 ? "#f0fdf4" : "#f8fafc",
+                      isCustomerLoggedIn && unreadNotificationCount > 0 ? "#f0fdf4" : "#f8fafc",
                     color: "#0F172A",
                   }}
                 >
                   <span>Alerts</span>
-                  {unreadNotificationCount > 0 && (
+                  {isCustomerLoggedIn && unreadNotificationCount > 0 && (
                     <span className="mr-navbar-alerts-count">
                       {unreadNotificationCount}
                     </span>

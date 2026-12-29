@@ -49,7 +49,7 @@ export function getKycMeta(status = "pending") {
   return KYC_STATUS_META[key] || KYC_STATUS_META.pending;
 }
 
-export function getLicenseExpiryMeta(expiryStr, referenceDate = new Date("2026-12-09T00:00:00")) {
+export function getLicenseExpiryMeta(expiryStr, referenceDate = new Date()) {
   if (!expiryStr) {
     return { formatted: "Not Provided", status: "ok", badgeText: "" };
   }

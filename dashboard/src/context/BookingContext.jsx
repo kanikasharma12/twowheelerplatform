@@ -312,6 +312,7 @@ function normalizeBackendBooking(booking) {
     startTimeIso: booking.pickupAt || "",
     endTimeIso: booking.dropAt || "",
     durationHours,
+    helmetCount: Number(booking.helmetCount ?? 0),
     customerName: booking.user?.name || "Customer",
     customerEmail: booking.user?.email || "",
     customerPhone: booking.user?.phone || "",
@@ -353,8 +354,11 @@ function normalizeBackendBooking(booking) {
           ...(booking.createdAt
             ? [
                 {
+                  id: `${id}-created`,
                   action: "BOOKING_CREATED",
+                  details: `Booking created (${displayStatus})`,
                   note: `Booking created (${displayStatus})`,
+                  reason: "",
                   createdAt: new Date(booking.createdAt).toLocaleString(),
                 },
               ]
@@ -362,8 +366,11 @@ function normalizeBackendBooking(booking) {
           ...(booking.adminNote
             ? [
                 {
+                  id: `${id}-override`,
                   action: "ADMIN_OVERRIDE",
+                  details: booking.adminNote,
                   note: booking.adminNote,
+                  reason: booking.adminNote,
                   createdAt: booking.updatedAt
                     ? new Date(booking.updatedAt).toLocaleString()
                     : "",

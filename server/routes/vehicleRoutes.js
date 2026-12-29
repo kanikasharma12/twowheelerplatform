@@ -108,17 +108,21 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ success: false, message: "Invalid vehicle ID" });
     }
-    const vehicle = await Vehicle.findByIdAndUpdate(
-      req.params.id,
-      pickVehiclePayload(req.body),
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
-    if (!vehicle) {
+    const existing = await Vehicle.findById(req.params.id);
+    if (!existing) {
       return res.status(404).json({ success: false, message: "Vehicle not found" });
     }
+    const payload = pickVehiclePayload(req.body);
+    if (payload.pricing && typeof payload.pricing === "object") {
+      payload.pricing = {
+        ...(existing.pricing?.toObject ? existing.pricing.toObject() : existing.pricing || {}),
+        ...payload.pricing,
+      };
+    }
+    const vehicle = await Vehicle.findByIdAndUpdate(req.params.id, payload, {
+      new: true,
+      runValidators: true,
+    });
     res.json({ success: true, message: "Vehicle updated", vehicle });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });

@@ -6,7 +6,7 @@
  * - Right: Check Availability card with date/time/duration + Proceed to Checkout + scenic bike photo
  */
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import {
@@ -25,6 +25,7 @@ const SCENIC_BIKE_CARD =
 export default function VehicleDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { wishlist = [], toggleWishlist } = useAuth();
   const booking = useBooking() || {};
 
@@ -578,21 +579,30 @@ export default function VehicleDetailPage() {
 
             <button
               type="button"
-              disabled={!availability.available}
+              disabled={!availability.available || !isMongoObjectId(vehicle?._id)}
               onClick={handleProceedToCheckout}
               style={{
                 width: "100%",
                 padding: "0.78rem 1rem",
                 borderRadius: "10px",
                 border: "none",
-                backgroundColor: availability.available ? "#16A34A" : "#cbd5e1",
-                color: availability.available ? "#ffffff" : "#475569",
+                backgroundColor:
+                  availability.available && isMongoObjectId(vehicle?._id) ? "#16A34A" : "#cbd5e1",
+                color:
+                  availability.available && isMongoObjectId(vehicle?._id) ? "#ffffff" : "#475569",
                 fontWeight: "700",
                 fontSize: "0.92rem",
-                cursor: availability.available ? "pointer" : "not-allowed",
+                cursor:
+                  availability.available && isMongoObjectId(vehicle?._id)
+                    ? "pointer"
+                    : "not-allowed",
               }}
             >
-              {availability.available ? "Proceed to Checkout" : "Slot Unavailable"}
+              {!isMongoObjectId(vehicle?._id)
+                ? "Live Backend Required"
+                : availability.available
+                ? "Proceed to Checkout"
+                : "Slot Unavailable"}
             </button>
 
             <div

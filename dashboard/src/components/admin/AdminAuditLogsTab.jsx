@@ -89,7 +89,9 @@ export default function AdminAuditLogsTab() {
   const bookingHistoryLogs = useMemo(() => {
     const entries = [];
     (Array.isArray(rides) ? rides : []).forEach((ride) => {
-      const historyList = Array.isArray(ride?.history)
+      const historyList = Array.isArray(ride?.bookingHistory)
+        ? ride.bookingHistory
+        : Array.isArray(ride?.history)
         ? ride.history
         : Array.isArray(ride?.auditLogs)
         ? ride.auditLogs

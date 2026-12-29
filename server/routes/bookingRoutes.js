@@ -67,6 +67,12 @@ router.post("/", protect, async (req, res) => {
         message: "A valid pickup and later drop-off time are required",
       });
     }
+    if (pickupDate.getTime() < Date.now() - 15 * 60 * 1000) {
+      return res.status(400).json({
+        success: false,
+        message: "Pickup date/time cannot be in the past",
+      });
+    }
 
     const vehicle = await Vehicle.findById(vehicleId);
     if (!vehicle) {
@@ -468,10 +474,16 @@ router.patch("/:id/cancel", protect, async (req, res) => {
     if (payment) {
       if (payment.status === "paid") {
         const rentalToRefund = Math.max(0, Number(payment.rentalAmount || 0) - Number(payment.refundedAmount || 0));
+        const depositToRefund = Math.max(
+          0,
+          Number(payment.securityDeposit?.heldAmount || 0) -
+            Number(payment.securityDeposit?.releasedAmount || 0)
+        );
+        const totalToRefund = rentalToRefund + depositToRefund;
         let razorpayRefunded = false;
         if (
           payment.razorpayPaymentId &&
-          rentalToRefund > 0 &&
+          totalToRefund > 0 &&
           process.env.RAZORPAY_KEY_ID &&
           process.env.RAZORPAY_KEY_SECRET
         ) {
@@ -482,7 +494,7 @@ router.patch("/:id/cancel", protect, async (req, res) => {
               key_secret: process.env.RAZORPAY_KEY_SECRET,
             });
             await razorpay.payments.refund(payment.razorpayPaymentId, {
-              amount: Math.round(rentalToRefund * 100),
+              amount: Math.round(totalToRefund * 100),
             });
             razorpayRefunded = true;
           } catch {
@@ -492,14 +504,14 @@ router.patch("/:id/cancel", protect, async (req, res) => {
         if (razorpayRefunded) {
           payment.status = "refunded";
           payment.refundedAmount = Number(payment.rentalAmount || 0);
-          payment.note = "Refunded automatically on customer cancellation.";
+          payment.note = "Rental and security deposit refunded automatically on customer cancellation.";
+          if (payment.securityDeposit) {
+            payment.securityDeposit.releasedAmount = Number(payment.securityDeposit.heldAmount || 0);
+            payment.securityDeposit.status = "settled";
+          }
         } else {
           // Keep status as "paid" so Admin can process/verify the refund via POST /api/payments/:id/refund
           payment.note = "Cancellation refund pending admin review.";
-        }
-        if (payment.securityDeposit) {
-          payment.securityDeposit.releasedAmount = Number(payment.securityDeposit.heldAmount || 0);
-          payment.securityDeposit.status = "settled";
         }
       } else if (payment.securityDeposit) {
         payment.securityDeposit.status = "settled";

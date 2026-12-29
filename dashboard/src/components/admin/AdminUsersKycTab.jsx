@@ -142,7 +142,10 @@ export default function AdminUsersKycTab() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Search name, phone, DL, booking, bike..."
                 className="mr-adm-search-input"
               />
@@ -151,7 +154,10 @@ export default function AdminUsersKycTab() {
             <select
               aria-label="Filter riders by KYC status"
               value={kycFilter}
-              onChange={(e) => setKycFilter(e.target.value)}
+              onChange={(e) => {
+                setKycFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               className="mr-adm-filter-select"
             >
               <option value="all">All KYC Status</option>

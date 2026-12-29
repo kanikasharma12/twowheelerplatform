@@ -196,15 +196,19 @@ export default function AdminVehiclesTab() {
   };
 
   const retireVehicle = async (vehicle) => {
+    if (isSaving) return;
     setUploadError("");
     setActionMessage("");
+    setIsSaving(true);
     if (vehicle.retired) {
       const res = await setVehicleStatus(vehicle.id, "Available", actorRole);
+      setIsSaving(false);
       if (!res?.ok) setUploadError(res?.error || "Could not restore vehicle.");
       else setActionMessage("Vehicle restored successfully.");
       return;
     }
     const res = await setVehicleStatus(vehicle.id, "Retired", actorRole);
+    setIsSaving(false);
     if (!res?.ok) setUploadError(res?.error || "Could not retire vehicle.");
     else setActionMessage("Vehicle retired successfully.");
   };

@@ -765,7 +765,7 @@ export default function AdminDashboardPage() {
           {effectiveTab === "bookings" && <AdminBookingManagementTab />}
           {effectiveTab === "payments" && <AdminPaymentManagementTab />}
           {effectiveTab === "coupons" && <AdminCouponManagementTab />}
-          {effectiveTab === "reports" && <AdminReportsTab />}
+          {effectiveTab === "reports" && <AdminReportsTab dateWindow={dateWindow} />}
           {effectiveTab === "support" && <AdminSupportTab />}
           {effectiveTab === "audit-logs" && <AdminAuditLogsTab />}
           {effectiveTab === "settings" && <AdminSettingsTab />}

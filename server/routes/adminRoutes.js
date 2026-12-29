@@ -136,18 +136,33 @@ router.patch("/bookings/:id/status", protect, adminOnly, async (req, res) => {
       });
     }
 
-    if (normalizedStatus === "active") {
+    if (["confirmed", "active"].includes(normalizedStatus)) {
       const existing = await Booking.findById(req.params.id).populate("user", "kycStatus");
       if (!existing) {
         return res.status(404).json({ success: false, message: "Booking not found" });
       }
-      const platformSettings =
-        (await Settings.findOne({ key: "platform" }).select("requireKycBeforeRide").lean()) ||
-        Settings.SETTINGS_DEFAULTS;
-      if (platformSettings?.requireKycBeforeRide !== false && existing.user?.kycStatus !== "verified") {
-        return res.status(403).json({
+      if (normalizedStatus === "active") {
+        const platformSettings =
+          (await Settings.findOne({ key: "platform" }).select("requireKycBeforeRide").lean()) ||
+          Settings.SETTINGS_DEFAULTS;
+        if (platformSettings?.requireKycBeforeRide !== false && existing.user?.kycStatus !== "verified") {
+          return res.status(403).json({
+            success: false,
+            message: "Cannot start ride: Rider KYC is not verified.",
+          });
+        }
+      }
+      const overlapping = await Booking.findOne({
+        _id: { $ne: existing._id },
+        vehicle: existing.vehicle,
+        status: { $in: ["confirmed", "active"] },
+        pickupAt: { $lt: existing.dropAt },
+        dropAt: { $gt: existing.pickupAt },
+      }).select("_id");
+      if (overlapping) {
+        return res.status(409).json({
           success: false,
-          message: "Cannot start ride: Rider KYC is not verified.",
+          message: "Cannot confirm or start ride: vehicle has an overlapping confirmed/active booking.",
         });
       }
     }
@@ -515,7 +530,7 @@ router.put("/account/password", protect, adminOnly, async (req, res) => {
   }
 });
 
-function parseCouponPayload(body = {}) {
+function parseCouponPayload(body = {}, defaultActive = true) {
   const code = String(body.code || "").trim().toUpperCase();
   const discountType = body.discountType === "flat" ? "flat" : "percent";
   const value = Number(body.value);
@@ -527,7 +542,7 @@ function parseCouponPayload(body = {}) {
   const validFrom = String(body.validFrom || "").trim();
   const validUntil = String(body.validUntil || "").trim();
   const description = String(body.description || "").trim() || "Promotional offer";
-  const active = body.active !== undefined ? Boolean(body.active) : true;
+  const active = body.active !== undefined ? Boolean(body.active) : Boolean(defaultActive);
 
   if (!code) return { error: "Coupon code is required." };
   if (!Number.isFinite(value) || value <= 0) {
@@ -603,7 +618,10 @@ router.put("/coupons/:code", protect, adminOnly, async (req, res) => {
       return res.status(404).json({ success: false, message: "Coupon not found." });
     }
 
-    const parsed = parseCouponPayload({ ...req.body, code: req.body?.code || targetCode });
+    const parsed = parseCouponPayload(
+      { ...req.body, code: req.body?.code || targetCode },
+      existing.active
+    );
     if (parsed.error) {
       return res.status(400).json({ success: false, message: parsed.error });
     }
@@ -720,6 +738,12 @@ router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
     if (adjustmentAmount !== undefined && Number.isFinite(Number(adjustmentAmount))) {
       booking.rentalAmount = Math.max(0, Number(booking.rentalAmount || 0) + Number(adjustmentAmount));
       booking.totalAmount = booking.rentalAmount + Number(booking.securityDepositAmount || 0);
+      if (Number(adjustmentAmount) !== 0) {
+        await Payment.findOneAndUpdate(
+          { bookingId: booking._id },
+          { $set: { rentalAmount: booking.rentalAmount } }
+        ).catch(() => {});
+      }
     }
     if (typeof reason === "string" && reason.trim()) {
       booking.adminNote = reason.trim();

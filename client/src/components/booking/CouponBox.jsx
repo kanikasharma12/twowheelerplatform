@@ -1,7 +1,7 @@
 /**
  * Coupon code input box for applying promotional discounts with live backend validation (PAY-02).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useBooking } from "../../context/BookingContext";
 import { API_ROOT } from "../../utils/apiBase";
 
@@ -10,6 +10,9 @@ export default function CouponBox({ couponCode = "", setCouponCode, bookingAmoun
   const coupons = Array.isArray(booking.coupons) ? booking.coupons : [];
 
   const [inputVal, setInputVal] = useState(couponCode);
+  useEffect(() => {
+    setInputVal(couponCode);
+  }, [couponCode]);
   const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
   const [isChecking, setIsChecking] = useState(false);
 

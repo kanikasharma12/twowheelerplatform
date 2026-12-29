@@ -5,12 +5,17 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 20, message } = {}
   const hits = new Map();
 
   return function rateLimiter(req, res, next) {
+    const now = Date.now();
+    if (hits.size > 500) {
+      for (const [k, v] of hits.entries()) {
+        if (v.resetAt <= now) hits.delete(k);
+      }
+    }
     const key =
       req.ip ||
       req.headers["x-forwarded-for"] ||
       req.socket?.remoteAddress ||
       "unknown";
-    const now = Date.now();
     const entry = hits.get(key);
 
     if (!entry || entry.resetAt <= now) {

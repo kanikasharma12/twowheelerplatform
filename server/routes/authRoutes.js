@@ -40,7 +40,7 @@ const serializeUser = (user) => ({
 });
 
 // 1. Register Customer or Admin
-router.post("/register", async (req, res) => {
+router.post("/register", authRateLimiter, async (req, res) => {
   try {
     const {
       name,
@@ -203,7 +203,8 @@ router.post("/send-otp", authRateLimiter, async (req, res) => {
 
     console.log(`[MotoRide OTP] ${user.phone || user.email} -> ${otp} (valid 10m)`);
 
-    const includeDevOtp = process.env.NODE_ENV !== "production";
+    const includeDevOtp =
+      process.env.NODE_ENV === "development" || process.env.ALLOW_DEV_TOKENS === "true";
     return res.json({
       success: true,
       message: "OTP sent to your registered mobile number.",
@@ -314,7 +315,7 @@ router.post("/forgot-password", authRateLimiter, async (req, res) => {
       console.log(
         `[MotoRide Password Reset] ${user.email} -> Token: ${resetToken} (valid 20m)`
       );
-      if (process.env.NODE_ENV !== "production") {
+      if (process.env.NODE_ENV === "development" || process.env.ALLOW_DEV_TOKENS === "true") {
         devResetToken = resetToken;
       }
     }

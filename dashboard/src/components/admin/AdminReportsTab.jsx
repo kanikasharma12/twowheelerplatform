@@ -46,7 +46,7 @@ function amount(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
-export default function AdminReportsTab() {
+export default function AdminReportsTab({ dateWindow = "all" }) {
   const { users, staffUser } = useAuth();
   const { rides, vehicles } = useBooking();
   const [activeReport, setActiveReport] = useState(REPORTS[0]);
@@ -73,14 +73,29 @@ export default function AdminReportsTab() {
     () =>
       rides.filter((ride) => {
         const matchesDate = inRange(ride.pickupDate, fromDate, untilDate);
+        let matchesWindow = true;
+        if (dateWindow && dateWindow !== "all" && ride.pickupDate) {
+          const parsed = new Date(`${ride.pickupDate}T00:00:00`);
+          if (!Number.isNaN(parsed.getTime())) {
+            const now = new Date();
+            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            if (dateWindow === "today") {
+              matchesWindow =
+                parsed >= startOfToday && parsed < new Date(startOfToday.getTime() + 86400000);
+            } else {
+              const days = dateWindow === "7d" ? 7 : 30;
+              matchesWindow = parsed >= new Date(startOfToday.getTime() - (days - 1) * 86400000);
+            }
+          }
+        }
         const matchesStatus =
           statusFilter === "All" ||
           String(ride.status || "").toLowerCase() === statusFilter.toLowerCase();
         const rideHub = ride.hubName || ride.vehicle?.hubName || "";
         const matchesHub = hubFilter === "All" || rideHub === hubFilter;
-        return matchesDate && matchesStatus && matchesHub;
+        return matchesDate && matchesWindow && matchesStatus && matchesHub;
       }),
-    [rides, fromDate, untilDate, statusFilter, hubFilter]
+    [rides, fromDate, untilDate, dateWindow, statusFilter, hubFilter]
   );
   const revenueRows = useMemo(() => filteredRides.map((ride) => {
     const isPaidBooking =
@@ -169,7 +184,7 @@ export default function AdminReportsTab() {
     });
     filteredRides.forEach((ride) => {
       const rider = users.find((user) =>
-        (ride.customerId && ride.customerId === user.id) ||
+        ((ride.userId || ride.customerId) && (ride.userId || ride.customerId) === user.id) ||
         (ride.customerEmail && ride.customerEmail.toLowerCase() === String(user.email || "").toLowerCase()) ||
         (ride.customerName && ride.customerName.toLowerCase() === String(user.name || "").toLowerCase())
       );

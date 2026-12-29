@@ -16,6 +16,7 @@ const { ensureAdminExists } = require("./seedAdmin");
 const Settings = require("./models/Settings");
 
 const app = express();
+app.set("trust proxy", 1);
 
 const configuredOrigins = [
   process.env.CLIENT_URL,
@@ -116,6 +117,9 @@ const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
 async function startServer() {
   if (!mongoUri) {
     throw new Error("Set MONGODB_URI (or MONGO_URI) in server/.env.");
+  }
+  if (!process.env.JWT_SECRET) {
+    throw new Error("Set JWT_SECRET in server/.env.");
   }
 
   await mongoose.connect(mongoUri);

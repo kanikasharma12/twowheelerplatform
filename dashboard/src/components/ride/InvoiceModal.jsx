@@ -2,11 +2,23 @@
  * Digital invoice modal/panel for viewing booking charges, GST, extensions,
  * late return penalties, deposit status, deductions, and refunds (PAY-05, PAY-06, RID-06, RID-07).
  */
+import { useEffect } from "react";
 import { useBooking } from "../../context/BookingContext";
 import { calculateFinalRideBill } from "../../utils/pricing";
 
 export default function InvoiceModal() {
   const { activeInvoiceRide, setActiveInvoiceRide } = useBooking();
+
+  useEffect(() => {
+    if (!activeInvoiceRide) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setActiveInvoiceRide(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeInvoiceRide, setActiveInvoiceRide]);
 
   if (!activeInvoiceRide) return null;
 
@@ -20,6 +32,10 @@ export default function InvoiceModal() {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Digital GST Invoice for ${ride.id}`}
+      onClick={() => setActiveInvoiceRide(null)}
       style={{
         position: "fixed",
         inset: 0,
@@ -32,6 +48,7 @@ export default function InvoiceModal() {
       }}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
           maxWidth: "500px",
@@ -79,7 +96,7 @@ export default function InvoiceModal() {
             <span>
               {ride.durationHours}h
               {ride.extensionHours > 0 ? ` (incl. +${ride.extensionHours}h ext)` : ""} •{" "}
-              {ride.helmetCount} Helmet(s)
+              {Number(ride.helmetCount || 0)} Helmet(s)
             </span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>

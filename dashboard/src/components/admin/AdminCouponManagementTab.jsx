@@ -34,6 +34,7 @@ export default function AdminCouponManagementTab() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [isSaving, setIsSaving] = useState(false);
   const actorRole = staffUser?.role || "admin";
 
   const filteredCoupons = useMemo(() => {
@@ -106,9 +107,12 @@ export default function AdminCouponManagementTab() {
 
   const submitCoupon = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     const result = editingCode
       ? await updateCoupon(editingCode, form, actorRole)
       : await addCoupon(form, actorRole);
+    setIsSaving(false);
     if (!result?.ok) {
       setError(result?.error || "Failed to save coupon.");
       setMessage("");
@@ -126,8 +130,10 @@ export default function AdminCouponManagementTab() {
   };
 
   const confirmDeleteCoupon = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isSaving) return;
+    setIsSaving(true);
     const result = await deleteCoupon(deleteTarget.code, actorRole);
+    setIsSaving(false);
     if (!result?.ok) {
       setError(result?.error || "Failed to delete coupon.");
       setMessage("");
@@ -273,8 +279,12 @@ export default function AdminCouponManagementTab() {
                           data-tooltip={coupon.active ? "Deactivate coupon" : "Activate coupon"}
                           title={coupon.active ? "Deactivate coupon" : "Activate coupon"}
                           aria-label={`${coupon.active ? "Deactivate" : "Activate"} coupon ${coupon.code}`}
+                          disabled={isSaving}
                           onClick={async () => {
+                        if (isSaving) return;
+                        setIsSaving(true);
                         const res = await toggleCouponStatus(coupon.code, actorRole);
+                        setIsSaving(false);
                         if (res && !res.ok) {
                           setError(res.error || "Failed to update coupon status.");
                         }
@@ -509,8 +519,9 @@ export default function AdminCouponManagementTab() {
                 form="coupon-modal-form"
                 className="mr-adm-btn-primary"
                 style={{ width: "100%" }}
+                disabled={isSaving}
               >
-                {editingCode ? "Save Coupon Changes" : "Create Coupon"}
+                {isSaving ? "Saving..." : editingCode ? "Save Coupon Changes" : "Create Coupon"}
               </button>
             </div>
           </div>

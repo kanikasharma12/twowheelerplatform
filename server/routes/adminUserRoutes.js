@@ -14,7 +14,12 @@ router.get("/users", protect, adminOnly, async (req, res) => {
     const filter = { role: "customer" };
 
     if (kycStatus && kycStatus !== "All") {
-      filter.kycStatus = kycStatus.toLowerCase();
+      const normalized = String(kycStatus).trim().toLowerCase();
+      if (normalized === "blocked") {
+        filter.isBlocked = true;
+      } else {
+        filter.kycStatus = normalized;
+      }
     }
 
     if (search && search.trim()) {

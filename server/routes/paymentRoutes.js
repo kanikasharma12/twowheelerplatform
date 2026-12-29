@@ -10,6 +10,11 @@ const { protect, adminOnly } = require("../middleware/authMiddleware");
 const router = express.Router();
 
 const getRazorpayInstance = () => {
+  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+    const err = new Error("Razorpay payment gateway is not configured on the server.");
+    err.statusCode = 503;
+    throw err;
+  }
   return new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
     key_secret: process.env.RAZORPAY_KEY_SECRET,
@@ -375,6 +380,12 @@ router.patch("/:id/settle-deposit", protect, adminOnly, async (req, res) => {
     if (!payment) {
       return res.status(404).json({ success: false, message: "Payment not found" });
     }
+    if (payment.status !== "paid") {
+      return res.status(409).json({
+        success: false,
+        message: "Security deposit can only be settled on paid bookings.",
+      });
+    }
 
     const held = Number(payment.securityDeposit.heldAmount || 0);
     const totalDeduction = lateFeeNum + damageFeeNum;
@@ -387,6 +398,17 @@ router.patch("/:id/settle-deposit", protect, adminOnly, async (req, res) => {
     if (note) payment.note = note;
 
     await payment.save();
+    if (payment.bookingId) {
+      await Booking.findByIdAndUpdate(payment.bookingId, {
+        $set: {
+          depositRefund: {
+            status: "refunded",
+            amount: releasedAmount,
+            updatedAt: new Date(),
+          },
+        },
+      }).catch(() => {});
+    }
     res.json({ success: true, message: "Security deposit settled", payment });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -416,6 +438,18 @@ router.patch("/:id/status", protect, adminOnly, async (req, res) => {
     }
 
     await payment.save();
+    if (payment.bookingId) {
+      const booking = await Booking.findById(payment.bookingId);
+      if (booking) {
+        if (rawStatus === "paid" && booking.status === "pending_payment") {
+          booking.status = "confirmed";
+          await booking.save();
+        } else if (rawStatus === "refunded" && ["pending_payment", "confirmed"].includes(booking.status)) {
+          booking.status = "cancelled";
+          await booking.save();
+        }
+      }
+    }
     res.json({ success: true, message: "Payment status updated", payment });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });

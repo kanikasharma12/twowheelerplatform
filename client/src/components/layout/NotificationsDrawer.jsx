@@ -57,11 +57,11 @@ export default function NotificationsDrawer({ isOpen, onClose }) {
         }}
       >
         <strong style={{ fontSize: "0.95rem", color: "#0f172a" }}>
-          Notifications ({unreadNotificationCount} unread)
+          Notifications ({isCustomerLoggedIn ? unreadNotificationCount : 0} unread)
         </strong>
 
         <div style={{ display: "flex", gap: "0.45rem" }}>
-          {unreadNotificationCount > 0 && (
+          {isCustomerLoggedIn && unreadNotificationCount > 0 && (
             <button
               type="button"
               onClick={markAllNotificationsRead}

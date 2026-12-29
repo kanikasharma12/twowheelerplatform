@@ -107,7 +107,7 @@ export default function AdminPricingTab() {
 
   const handleSaveModal = async (event) => {
     event.preventDefault();
-    if (!editingVehicle || !modalDraft) return;
+    if (saving || !editingVehicle || !modalDraft) return;
     setError("");
 
     for (const field of PRICE_FIELDS) {

@@ -1104,7 +1104,7 @@ export default function CustomerLoginPage() {
                 type="password"
                 value={registrationPassword}
                 onChange={(e) => setRegistrationPassword(e.target.value)}
-                placeholder="Password (min. 4 characters) *"
+                placeholder="Password (min. 6 characters) *"
                 aria-label="Password"
                 autoComplete="new-password"
                 className="mr-auth-input"
