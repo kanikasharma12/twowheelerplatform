@@ -7,7 +7,7 @@
  * 6B. Pre-Footer "Ride Safe, Ride Happy!" green banner
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HUB_LOCATIONS, useBooking } from "../context/BookingContext";
 import { clampNotPastDate, getTodayLocalDateStr } from "../utils/dateUtils";
@@ -134,6 +134,82 @@ export default function HomePage() {
   });
 
   const [copiedCode, setCopiedCode] = useState("");
+  const offersTrackRef = useRef(null);
+  const dragStateRef = useRef({ active: false, startX: 0, startScrollLeft: 0, moved: false });
+  const [carouselUi, setCarouselUi] = useState({
+    activeIndex: 0,
+    totalDots: 3,
+    canPrev: false,
+    canNext: false,
+  });
+
+  const syncCarouselUi = useCallback(() => {
+    const el = offersTrackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const firstCard = el.querySelector(".mr-offer-card");
+    const step = firstCard ? firstCard.getBoundingClientRect().width + 16 : el.clientWidth;
+    const visibleCount = Math.max(1, Math.round(el.clientWidth / Math.max(1, step)));
+    const totalCards = premiumOffers.length;
+    const totalDots = Math.max(1, totalCards - visibleCount + 1);
+    const rawIndex = step > 0 ? Math.round(el.scrollLeft / step) : 0;
+    const activeIndex = Math.max(0, Math.min(totalDots - 1, rawIndex));
+
+    setCarouselUi({
+      activeIndex,
+      totalDots,
+      canPrev: el.scrollLeft > 4,
+      canNext: maxScroll - el.scrollLeft > 4,
+    });
+  }, [premiumOffers.length]);
+
+  useEffect(() => {
+    syncCarouselUi();
+    window.addEventListener("resize", syncCarouselUi);
+    return () => window.removeEventListener("resize", syncCarouselUi);
+  }, [syncCarouselUi]);
+
+  const scrollOffersBy = (direction) => {
+    const el = offersTrackRef.current;
+    if (!el) return;
+    const firstCard = el.querySelector(".mr-offer-card");
+    const step = firstCard ? firstCard.getBoundingClientRect().width + 16 : el.clientWidth;
+    el.scrollBy({ left: direction * step, behavior: "smooth" });
+  };
+
+  const scrollOfferToIndex = (idx) => {
+    const el = offersTrackRef.current;
+    if (!el) return;
+    const firstCard = el.querySelector(".mr-offer-card");
+    const step = firstCard ? firstCard.getBoundingClientRect().width + 16 : el.clientWidth;
+    el.scrollTo({ left: idx * step, behavior: "smooth" });
+  };
+
+  const handleOffersPointerDown = (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    if (e.target.closest("button, a")) return;
+    const el = offersTrackRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handleOffersPointerMove = (e) => {
+    const state = dragStateRef.current;
+    const el = offersTrackRef.current;
+    if (!state.active || !el) return;
+    const dx = e.clientX - state.startX;
+    if (Math.abs(dx) > 4) state.moved = true;
+    el.scrollLeft = state.startScrollLeft - dx;
+  };
+
+  const handleOffersPointerUp = () => {
+    dragStateRef.current.active = false;
+  };
 
   const handleCopyCode = (code, event) => {
     if (event) {
@@ -537,58 +613,111 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 1B. PREMIUM HORIZONTAL OFFER CARDS */}
+      {/* 1B. PREMIUM HORIZONTAL OFFER CARDS CAROUSEL */}
       <section className="mr-offers-strip" aria-label="Special Offers">
         <div className="mr-container">
-          <div className="mr-offers-grid">
-            {premiumOffers.map((offer) => (
-              <article
-                key={offer.id}
-                className={`mr-offer-card ${offer.toneClass}`}
+          <div className="mr-offers-carousel-shell">
+            <button
+              type="button"
+              className="mr-offers-nav-btn"
+              onClick={() => scrollOffersBy(-1)}
+              disabled={!carouselUi.canPrev}
+              aria-label="Previous offer"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+
+            <div className="mr-offers-viewport">
+              <div
+                ref={offersTrackRef}
+                className="mr-offers-track"
+                onScroll={syncCarouselUi}
+                onPointerDown={handleOffersPointerDown}
+                onPointerMove={handleOffersPointerMove}
+                onPointerUp={handleOffersPointerUp}
+                onPointerCancel={handleOffersPointerUp}
+                onPointerLeave={handleOffersPointerUp}
               >
-                <div className="mr-offer-top">
-                  <span className="mr-offer-badge">{offer.badge}</span>
-                  <span className="mr-offer-ico" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="9" cy="9" r="2" />
-                      <circle cx="15" cy="15" r="2" />
-                      <line x1="16" y1="8" x2="8" y2="16" />
-                    </svg>
-                  </span>
-                </div>
-
-                <div className="mr-offer-body">
-                  <div className="mr-offer-discount">{offer.discount}</div>
-                  <p className="mr-offer-title">{offer.title}</p>
-                </div>
-
-                <div className="mr-offer-foot">
-                  <button
-                    type="button"
-                    onClick={(e) => handleCopyCode(offer.code, e)}
-                    className={`mr-offer-code-pill${copiedCode === offer.code ? " is-copied" : ""}`}
-                    title={`Copy coupon code ${offer.code}`}
+                {premiumOffers.map((offer) => (
+                  <article
+                    key={offer.id}
+                    className={`mr-offer-card ${offer.toneClass}`}
                   >
-                    <span>{copiedCode === offer.code ? "Copied!" : offer.code}</span>
-                    {copiedCode === offer.code ? (
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    ) : (
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                      </svg>
-                    )}
-                  </button>
-                  <Link to={offer.to} className="mr-offer-cta">
-                    <span>View Deal</span>
-                    <span className="mr-offer-cta-arrow" aria-hidden="true">→</span>
-                  </Link>
-                </div>
-              </article>
-            ))}
+                    <div className="mr-offer-top">
+                      <span className="mr-offer-badge">{offer.badge}</span>
+                      <span className="mr-offer-ico" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="9" cy="9" r="2" />
+                          <circle cx="15" cy="15" r="2" />
+                          <line x1="16" y1="8" x2="8" y2="16" />
+                        </svg>
+                      </span>
+                    </div>
+
+                    <div className="mr-offer-body">
+                      <div className="mr-offer-discount">{offer.discount}</div>
+                      <p className="mr-offer-title">{offer.title}</p>
+                    </div>
+
+                    <div className="mr-offer-foot">
+                      <button
+                        type="button"
+                        onClick={(e) => handleCopyCode(offer.code, e)}
+                        className={`mr-offer-code-pill${copiedCode === offer.code ? " is-copied" : ""}`}
+                        title={`Copy coupon code ${offer.code}`}
+                      >
+                        <span>{copiedCode === offer.code ? "Copied!" : offer.code}</span>
+                        {copiedCode === offer.code ? (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        ) : (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        )}
+                      </button>
+                      <Link to={offer.to} className="mr-offer-cta">
+                        <span>View Deal</span>
+                        <span className="mr-offer-cta-arrow" aria-hidden="true">→</span>
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="mr-offers-nav-btn"
+              onClick={() => scrollOffersBy(1)}
+              disabled={!carouselUi.canNext}
+              aria-label="Next offer"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
           </div>
+
+          {carouselUi.totalDots > 1 && (
+            <div className="mr-offers-dots" role="tablist" aria-label="Offers pagination">
+              {Array.from({ length: carouselUi.totalDots }).map((_, idx) => (
+                <button
+                  key={`offer-dot-${idx}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={carouselUi.activeIndex === idx}
+                  aria-label={`Go to offer slide ${idx + 1}`}
+                  onClick={() => scrollOfferToIndex(idx)}
+                  className={`mr-offers-dot${carouselUi.activeIndex === idx ? " is-active" : ""}`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
