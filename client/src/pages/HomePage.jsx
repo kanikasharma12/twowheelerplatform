@@ -83,47 +83,72 @@ export default function HomePage() {
     .filter((vehicle) => vehicle && vehicle.available !== false && !vehicle.retired)
     .slice(0, 5);
 
-  const fallbackOffers = [
+  const baseOffers = [
     {
-      id: "offer-first-ride",
-      badge: "FIRST50",
-      headline: "Flat ₹50 off on your first city ride",
+      id: "offer-ny2027",
+      badge: "NEW YEAR 2027",
+      discount: "Flat ₹100 OFF",
+      title: "on New Year rides",
+      code: "NY2027",
       to: "/vehicles",
+      toneClass: "is-mint-1",
     },
     {
-      id: "offer-weekend",
-      badge: "MULTI-DAY",
-      headline: "Save up to 15% on weekend & 24h+ trips",
+      id: "offer-ride10",
+      badge: "COMBO SAVER",
+      discount: "10% OFF",
+      title: "on rental + helmets",
+      code: "RIDE10",
       to: "/vehicles",
+      toneClass: "is-mint-2",
     },
     {
-      id: "offer-zero-dep",
-      badge: "EXPRESS HUBS",
-      headline: "Low & zero-deposit scooters at select hubs",
-      to: "/vehicles?category=Scooter",
+      id: "offer-first50",
+      badge: "FIRST RIDE",
+      discount: "Flat ₹50 OFF",
+      title: "on your first city ride",
+      code: "FIRST50",
+      to: "/vehicles",
+      toneClass: "is-mint-3",
     },
   ];
 
-  const dynamicCouponOffers = (Array.isArray(booking.coupons) ? booking.coupons : [])
-    .filter((c) => c && c.active !== false && c.code)
-    .slice(0, 3)
-    .map((c) => ({
-      id: `coupon-${c.code}`,
-      badge: String(c.code).toUpperCase(),
-      headline:
-        c.description?.trim() ||
-        (c.discountType === "flat"
-          ? `Flat ₹${c.value} off on two-wheeler bookings`
-          : `Get ${c.value}% off${c.maxDiscount ? ` (up to ₹${c.maxDiscount})` : ""} on rides`),
-      to: "/vehicles",
-    }));
+  const activeCouponMap = new Map(
+    (Array.isArray(booking.coupons) ? booking.coupons : [])
+      .filter((c) => c && c.active !== false && c.code)
+      .map((c) => [String(c.code).toUpperCase(), c])
+  );
 
-  const homeOffers = [
-    ...dynamicCouponOffers,
-    ...fallbackOffers.filter(
-      (fb) => !dynamicCouponOffers.some((dyn) => dyn.badge === fb.badge)
-    ),
-  ].slice(0, 3);
+  const premiumOffers = baseOffers.map((item) => {
+    const live = activeCouponMap.get(item.code);
+    if (!live) return item;
+    const discountText =
+      live.discountType === "flat"
+        ? `Flat ₹${live.value} OFF`
+        : `${live.value}% OFF`;
+    return {
+      ...item,
+      discount: discountText,
+      title: live.description?.trim() || item.title,
+    };
+  });
+
+  const [copiedCode, setCopiedCode] = useState("");
+
+  const handleCopyCode = (code, event) => {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!code) return;
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    setCopiedCode(code);
+    window.setTimeout(() => {
+      setCopiedCode((prev) => (prev === code ? "" : prev));
+    }, 1800);
+  };
 
   const todayDate = getTodayLocalDateStr();
   const [locationQuery, setLocationQuery] = useState("");
@@ -512,20 +537,56 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 1B. COMPACT OFFERS ROW */}
-      <section className="mr-offers-strip" aria-label="Current Offers">
+      {/* 1B. PREMIUM HORIZONTAL OFFER CARDS */}
+      <section className="mr-offers-strip" aria-label="Special Offers">
         <div className="mr-container">
           <div className="mr-offers-grid">
-            {homeOffers.map((offer) => (
-              <Link key={offer.id} to={offer.to} className="mr-offer-card">
+            {premiumOffers.map((offer) => (
+              <article
+                key={offer.id}
+                className={`mr-offer-card ${offer.toneClass}`}
+              >
                 <div className="mr-offer-top">
                   <span className="mr-offer-badge">{offer.badge}</span>
-                  <span className="mr-offer-cta">View Bikes →</span>
+                  <span className="mr-offer-ico" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="9" cy="9" r="2" />
+                      <circle cx="15" cy="15" r="2" />
+                      <line x1="16" y1="8" x2="8" y2="16" />
+                    </svg>
+                  </span>
                 </div>
-                <p className="mr-offer-title" title={offer.headline}>
-                  {offer.headline}
-                </p>
-              </Link>
+
+                <div className="mr-offer-body">
+                  <div className="mr-offer-discount">{offer.discount}</div>
+                  <p className="mr-offer-title">{offer.title}</p>
+                </div>
+
+                <div className="mr-offer-foot">
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyCode(offer.code, e)}
+                    className={`mr-offer-code-pill${copiedCode === offer.code ? " is-copied" : ""}`}
+                    title={`Copy coupon code ${offer.code}`}
+                  >
+                    <span>{copiedCode === offer.code ? "Copied!" : offer.code}</span>
+                    {copiedCode === offer.code ? (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    ) : (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    )}
+                  </button>
+                  <Link to={offer.to} className="mr-offer-cta">
+                    <span>View Deal</span>
+                    <span className="mr-offer-cta-arrow" aria-hidden="true">→</span>
+                  </Link>
+                </div>
+              </article>
             ))}
           </div>
         </div>
