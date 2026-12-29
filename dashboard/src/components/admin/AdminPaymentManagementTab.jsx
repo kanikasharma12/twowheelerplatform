@@ -16,6 +16,9 @@ export default function AdminPaymentManagementTab() {
   const { staffUser } = useAuth();
   const {
     rides,
+    bookingsLoading,
+    apiError,
+    refreshBookings,
     processPaymentRefund,
     updateRidePaymentStatus,
     settleBookingDeposit,
@@ -127,6 +130,30 @@ export default function AdminPaymentManagementTab() {
     <div className="mra-stack">
       {message && <div className="mra-success" role="status">{message}</div>}
       {error && !refundRideId && !settlementRideId && <div className="mra-error" role="alert">{error}</div>}
+      {apiError && (
+        <div
+          className="mra-error"
+          role="alert"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}
+        >
+          <span>{apiError}</span>
+          {typeof refreshBookings === "function" && (
+            <button
+              type="button"
+              className="mr-adm-btn-secondary"
+              disabled={bookingsLoading}
+              onClick={() => refreshBookings()}
+            >
+              {bookingsLoading ? "Retrying..." : "Retry"}
+            </button>
+          )}
+        </div>
+      )}
+      {bookingsLoading && rides.length === 0 && (
+        <div className="mra-muted" role="status" style={{ padding: "0.4rem 0.25rem", fontSize: "0.86rem" }}>
+          Loading rental payments from server...
+        </div>
+      )}
       <section className="mr-adm-panel">
         <div className="mr-adm-table-head" style={{ flexWrap: "wrap", gap: "12px" }}>
           <div>
@@ -203,7 +230,15 @@ export default function AdminPaymentManagementTab() {
             </thead>
             <tbody>
               {paginatedRides.length === 0 ? (
-                <tr><td className="mr-adm-empty-row" colSpan={5}>No payments match this status.</td></tr>
+                <tr>
+                  <td className="mr-adm-empty-row" colSpan={5}>
+                    {bookingsLoading
+                      ? "Loading payments..."
+                      : apiError
+                      ? "Could not load payments from server."
+                      : "No payments match this status."}
+                  </td>
+                </tr>
               ) : (
                 paginatedRides.map((ride) => {
                   const paymentStatus = ride.paymentStatus || "Paid";

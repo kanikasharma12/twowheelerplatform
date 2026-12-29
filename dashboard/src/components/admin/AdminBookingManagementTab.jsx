@@ -59,6 +59,9 @@ export default function AdminBookingManagementTab() {
     rides,
     vehicles,
     hubs,
+    bookingsLoading,
+    apiError,
+    refreshBookings,
     adminModifyBooking,
     adminCancelBooking,
     reviewBookingExtension,
@@ -186,6 +189,30 @@ export default function AdminBookingManagementTab() {
     <div className="mra-stack">
       {message && <div className="mra-success" role="status">{message}</div>}
       {error && <div className="mra-error" role="alert">{error}</div>}
+      {apiError && (
+        <div
+          className="mra-error"
+          role="alert"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}
+        >
+          <span>{apiError}</span>
+          {typeof refreshBookings === "function" && (
+            <button
+              type="button"
+              className="mr-adm-btn-secondary"
+              disabled={bookingsLoading}
+              onClick={() => refreshBookings()}
+            >
+              {bookingsLoading ? "Retrying..." : "Retry"}
+            </button>
+          )}
+        </div>
+      )}
+      {bookingsLoading && rides.length === 0 && (
+        <div className="mra-muted" role="status" style={{ padding: "0.4rem 0.25rem", fontSize: "0.86rem" }}>
+          Loading bookings from server...
+        </div>
+      )}
       <section className="mr-adm-panel">
         <div className="mr-adm-table-head">
           <div>
@@ -260,7 +287,15 @@ export default function AdminBookingManagementTab() {
             </thead>
             <tbody>
               {paginatedRides.length === 0 ? (
-                <tr><td className="mr-adm-empty-row" colSpan={5}>No bookings match this filter.</td></tr>
+                <tr>
+                  <td className="mr-adm-empty-row" colSpan={5}>
+                    {bookingsLoading
+                      ? "Loading bookings..."
+                      : apiError
+                      ? "Could not load bookings from server."
+                      : "No bookings match this filter."}
+                  </td>
+                </tr>
               ) : paginatedRides.map((ride) => (
                 <tr key={ride.id}>
                   <td>
