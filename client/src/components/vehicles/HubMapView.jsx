@@ -6,6 +6,47 @@ import { useNavigate } from "react-router-dom";
 import { useBooking } from "../../context/BookingContext";
 import { calculateBaseRental } from "../../utils/pricing";
 
+const hasFiniteCoords = (point) =>
+  point != null &&
+  point.lat !== "" &&
+  point.lng !== "" &&
+  Number.isFinite(Number(point.lat)) &&
+  Number.isFinite(Number(point.lng));
+
+function buildDirectionsUrl(hub) {
+  if (!hub) return "";
+  if (hasFiniteCoords(hub)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${Number(hub.lat)},${Number(hub.lng)}`;
+  }
+  const fallbackQuery = String(hub.address || hub.name || hub.area || "").trim();
+  if (!fallbackQuery) return "";
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(fallbackQuery)}`;
+}
+
+function getRelativeMapCoords(target, hubs, userLoc) {
+  if (!hasFiniteCoords(target)) return null;
+  const points = [...hubs, userLoc].filter(hasFiniteCoords);
+  if (points.length < 2) return { x: 50, y: 50 };
+
+  const lats = points.map((p) => Number(p.lat));
+  const lngs = points.map((p) => Number(p.lng));
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+
+  const lngSpan = maxLng - minLng;
+  const latSpan = maxLat - minLat;
+
+  const normX = lngSpan > 0.0001 ? ((Number(target.lng) - minLng) / lngSpan) * 72 + 14 : 50;
+  const normY = latSpan > 0.0001 ? (1 - (Number(target.lat) - minLat) / latSpan) * 68 + 18 : 50;
+
+  return {
+    x: Math.max(12, Math.min(88, Math.round(normX))),
+    y: Math.max(18, Math.min(86, Math.round(normY))),
+  };
+}
+
 export default function HubMapView({ vehicles = [] }) {
   const navigate = useNavigate();
   const {
@@ -14,6 +55,7 @@ export default function HubMapView({ vehicles = [] }) {
     setSelectedHubId,
     selectedHub,
     userLocation,
+    detectUserLocation,
     pickupDate,
     pickupTime,
     durationHours,
@@ -23,6 +65,8 @@ export default function HubMapView({ vehicles = [] }) {
 
   const visibleHubs = filteredHubs.length > 0 ? filteredHubs : [selectedHub].filter(Boolean);
   const activeHub = visibleHubs.find((h) => h.id === selectedHubId) || visibleHubs[0] || selectedHub;
+  const userPinCoords = getRelativeMapCoords(userLocation, visibleHubs, userLocation);
+  const activeDirectionsUrl = buildDirectionsUrl(activeHub);
 
   const getHubVehicleStats = (hubId) => {
     const atHub = vehicles.filter((v) => (v.hubId || "HUB-01") === hubId);
@@ -105,7 +149,7 @@ export default function HubMapView({ vehicles = [] }) {
             Interactive Hub Map • {pickupDate} {pickupTime} ({durationHours}h)
           </span>
 
-          {userLocation && (
+          {userLocation ? (
             <span
               style={{
                 fontSize: "0.76rem",
@@ -118,63 +162,98 @@ export default function HubMapView({ vehicles = [] }) {
             >
               You: {userLocation.label}
             </span>
+          ) : (
+            typeof detectUserLocation === "function" && (
+              <button
+                type="button"
+                onClick={detectUserLocation}
+                style={{
+                  fontSize: "0.75rem",
+                  fontWeight: "700",
+                  padding: "0.25rem 0.6rem",
+                  borderRadius: "999px",
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #bfdbfe",
+                  color: "#1d4ed8",
+                  cursor: "pointer",
+                }}
+              >
+                Use My Location
+              </button>
+            )
           )}
         </div>
 
-        {/* User marker */}
-        <div
-          title={userLocation ? userLocation.label : "Your Approximate Location"}
-          style={{
-            position: "absolute",
-            left: "44%",
-            top: "48%",
-            transform: "translate(-50%, -50%)",
-            zIndex: 2,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-          }}
-        >
+        {/* User marker (only rendered when real coordinates are available) */}
+        {userPinCoords && (
           <div
+            title={userLocation?.label || "Your Location"}
             style={{
-              width: "16px",
-              height: "16px",
-              borderRadius: "50%",
-              backgroundColor: "#2563eb",
-              border: "3px solid #ffffff",
-              boxShadow: "0 0 0 4px rgba(37, 99, 235, 0.25)",
-            }}
-          />
-          <span
-            style={{
-              marginTop: "0.2rem",
-              fontSize: "0.68rem",
-              fontWeight: "700",
-              backgroundColor: "#1e3a8a",
-              color: "#ffffff",
-              padding: "0.1rem 0.35rem",
-              borderRadius: "4px",
+              position: "absolute",
+              left: `${userPinCoords.x}%`,
+              top: `${userPinCoords.y}%`,
+              transform: "translate(-50%, -50%)",
+              zIndex: 2,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
             }}
           >
-            You
-          </span>
-        </div>
+            <div
+              style={{
+                width: "16px",
+                height: "16px",
+                borderRadius: "50%",
+                backgroundColor: "#2563eb",
+                border: "3px solid #ffffff",
+                boxShadow: "0 0 0 4px rgba(37, 99, 235, 0.25)",
+              }}
+            />
+            <span
+              style={{
+                marginTop: "0.2rem",
+                fontSize: "0.68rem",
+                fontWeight: "700",
+                backgroundColor: "#1e3a8a",
+                color: "#ffffff",
+                padding: "0.1rem 0.35rem",
+                borderRadius: "4px",
+              }}
+            >
+              You
+            </span>
+          </div>
+        )}
 
         {/* Hub pins */}
         {visibleHubs.map((hub) => {
           const isSelected = activeHub?.id === hub.id;
           const stats = getHubVehicleStats(hub.id);
+          const rawX = Number(hub.mapX ?? 50);
+          const rawY = Number(hub.mapY ?? 50);
+          const pinX = Math.max(16, Math.min(84, Number.isFinite(rawX) ? rawX : 50));
+          const pinY = Math.max(22, Math.min(86, Number.isFinite(rawY) ? rawY : 50));
+          const shiftX = pinX >= 66 ? "-85%" : pinX <= 34 ? "-15%" : "-50%";
+          const areaText = String(hub.area || hub.name || "Hub").trim();
+          const shortArea = areaText.length > 18 ? `${areaText.slice(0, 17).trim()}…` : areaText;
+          const fullLabel = `${areaText} • ${stats.availableCount} avail (${hub.distanceKm} km)`;
+
           return (
             <button
               key={hub.id}
               type="button"
+              title={fullLabel}
               onClick={() => setSelectedHubId(hub.id)}
               style={{
                 position: "absolute",
-                left: `${hub.mapX ?? 50}%`,
-                top: `${hub.mapY ?? 50}%`,
-                transform: "translate(-50%, -50%)",
+                left: `${pinX}%`,
+                top: `${pinY}%`,
+                transform: `translate(${shiftX}, -50%)`,
                 zIndex: isSelected ? 4 : 3,
+                maxWidth: "min(230px, 78%)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
                 padding: "0.38rem 0.65rem",
                 borderRadius: "999px",
                 border: isSelected ? "2px solid #0f172a" : "1px solid #16A34A",
@@ -188,10 +267,9 @@ export default function HubMapView({ vehicles = [] }) {
                 cursor: "pointer",
                 fontSize: "0.75rem",
                 fontWeight: "700",
-                whiteSpace: "nowrap",
               }}
             >
-              {hub.area} • {stats.availableCount} avail ({hub.distanceKm} km)
+              {shortArea} • {stats.availableCount} avail ({hub.distanceKm} km)
             </button>
           );
         })}
@@ -220,24 +298,43 @@ export default function HubMapView({ vehicles = [] }) {
                   {activeHub.address || activeHub.area} • <strong>{activeHub.distanceKm} km away</strong>
                 </p>
               </div>
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${activeHub.lat},${activeHub.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  fontSize: "0.78rem",
-                  fontWeight: "600",
-                  color: "#16A34A",
-                  textDecoration: "none",
-                  padding: "0.3rem 0.6rem",
-                  borderRadius: "6px",
-                  border: "1px solid #bbf7d0",
-                  backgroundColor: "#f0fdf4",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Directions →
-              </a>
+              {activeDirectionsUrl ? (
+                <a
+                  href={activeDirectionsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                    color: "#16A34A",
+                    textDecoration: "none",
+                    padding: "0.3rem 0.6rem",
+                    borderRadius: "6px",
+                    border: "1px solid #bbf7d0",
+                    backgroundColor: "#f0fdf4",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Directions →
+                </a>
+              ) : (
+                <span
+                  title="Directions unavailable (missing hub coordinates and address)"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                    color: "#94a3b8",
+                    padding: "0.3rem 0.6rem",
+                    borderRadius: "6px",
+                    border: "1px solid #e2e8f0",
+                    backgroundColor: "#f8fafc",
+                    whiteSpace: "nowrap",
+                    cursor: "not-allowed",
+                  }}
+                >
+                  Directions unavailable
+                </span>
+              )}
             </div>
 
             <div style={{ fontSize: "0.82rem", color: "#475569", fontWeight: "600" }}>
