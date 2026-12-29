@@ -50,6 +50,11 @@ const vehicleSchema = new mongoose.Schema(
       type: Number,
       default: 150,
     },
+    gracePeriodMinutes: {
+      type: Number,
+      default: 15,
+      min: 0,
+    },
     includedPerks: {
       type: [String],
       default: ["1 Free Helmet"],
@@ -67,6 +72,16 @@ const vehicleSchema = new mongoose.Schema(
       type: String,
       enum: ["available", "booked", "in_transit", "maintenance", "retired"],
       default: "available",
+    },
+    maintenanceNotes: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    fuelPolicy: {
+      type: String,
+      default: "Same-to-same",
+      trim: true,
     },
   },
   { timestamps: true }

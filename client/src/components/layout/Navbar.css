@@ -420,7 +420,7 @@
     display: flex;
   }
 
-  .mr-navbar-right {
+  .mr-navbar-actions {
     gap: 0.45rem;
   }
 

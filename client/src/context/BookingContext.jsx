@@ -296,6 +296,14 @@ const INITIAL_NOTIFICATIONS = [
 
 const INITIAL_COUPONS = [
   {
+    code: "NY2027",
+    discountType: "flat",
+    value: 100,
+    maxDiscount: 100,
+    active: true,
+    description: "Flat Rs. 100 off New Year rides",
+  },
+  {
     code: "RIDE10",
     discountType: "percent",
     value: 10,
@@ -482,7 +490,11 @@ export function BookingProvider({ children }) {
           );
     setVehicles(fallbackList);
     setVehicleCatalogStatus("ready");
-    setVehicleCatalogError("");
+    setVehicleCatalogError(
+      cached.length > 0
+        ? "Live backend catalog unreachable; showing cached vehicles (checkout requires live backend)."
+        : "Live backend catalog unreachable; showing preview vehicles (checkout disabled)."
+    );
   }, []);
 
   useEffect(() => {

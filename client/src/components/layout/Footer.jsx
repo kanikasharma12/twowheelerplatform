@@ -230,7 +230,7 @@ export default function Footer() {
       </div>
 
       <div className="mr-footer-bottom">
-        <span>© 2026 MotoRide | Designed and developed by Vibrantick Infotech Solutions.</span>
+        <span>© {new Date().getFullYear()} MotoRide | Designed and developed by Vibrantick Infotech Solutions.</span>
         <span className="mr-footer-bottom-meta">
           <span>Two-Wheeler Rentals</span>
           <span>•</span>

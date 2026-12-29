@@ -2,6 +2,18 @@ const mongoose = require("mongoose");
 
 const DEFAULT_COUPONS = [
   {
+    code: "NY2027",
+    discountType: "flat",
+    value: 100,
+    maxDiscount: 100,
+    minBookingValue: 0,
+    validFrom: "",
+    validUntil: "",
+    usageCount: 0,
+    active: true,
+    description: "Flat Rs. 100 off New Year rides",
+  },
+  {
     code: "RIDE10",
     discountType: "percent",
     value: 10,

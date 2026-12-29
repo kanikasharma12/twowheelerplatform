@@ -34,6 +34,7 @@ export default function AdminPaymentManagementTab() {
   const [statusDrafts, setStatusDrafts] = useState({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
   const actorRole = staffUser?.role || "admin";
 
   useEffect(() => {
@@ -73,9 +74,12 @@ export default function AdminPaymentManagementTab() {
   const startIndex = filteredRides.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const endIndex = Math.min(safePage * pageSize, filteredRides.length);
 
-  const submitRefund = (event) => {
+  const submitRefund = async (event) => {
     event.preventDefault();
-    const result = processPaymentRefund(refundRideId, refundDraft.amount, refundDraft.reason, actorRole);
+    if (isSaving) return;
+    setIsSaving(true);
+    const result = await processPaymentRefund(refundRideId, refundDraft.amount, refundDraft.reason, actorRole);
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -86,9 +90,12 @@ export default function AdminPaymentManagementTab() {
     setRefundDraft({ amount: "", reason: "" });
   };
 
-  const submitSettlement = (event) => {
+  const submitSettlement = async (event) => {
     event.preventDefault();
-    const result = settleBookingDeposit(settlementRideId, settlementDraft, actorRole);
+    if (isSaving) return;
+    setIsSaving(true);
+    const result = await settleBookingDeposit(settlementRideId, settlementDraft, actorRole);
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -100,8 +107,11 @@ export default function AdminPaymentManagementTab() {
     setSettlementRideId("");
   };
 
-  const updatePaymentStatus = (ride, status) => {
-    const result = updateRidePaymentStatus(ride.id, status, statusReasons[ride.id], actorRole);
+  const updatePaymentStatus = async (ride, status) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    const result = await updateRidePaymentStatus(ride.id, status, statusReasons[ride.id], actorRole);
+    setIsSaving(false);
     if (!result.ok) setError(result.error);
     else {
       setError("");
@@ -378,6 +388,7 @@ export default function AdminPaymentManagementTab() {
               </div>
 
               <div style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                {error && <div className="mra-error" role="alert">{error}</div>}
                 <div className="mr-adm-modal-grid">
                   <div className="mr-adm-modal-field">
                     <span>Payment ID</span>
@@ -453,6 +464,7 @@ export default function AdminPaymentManagementTab() {
                     <button
                       type="button"
                       className="mr-adm-btn-primary"
+                      disabled={isSaving}
                       onClick={() =>
                         updatePaymentStatus(
                           detailsRide,
@@ -460,7 +472,7 @@ export default function AdminPaymentManagementTab() {
                         )
                       }
                     >
-                      Save Status
+                      {isSaving ? "Saving..." : "Save Status"}
                     </button>
                   </div>
                 </div>
@@ -559,8 +571,8 @@ export default function AdminPaymentManagementTab() {
               <button type="button" className="mr-adm-btn-secondary" onClick={() => setRefundRideId("")}>
                 Cancel
               </button>
-              <button type="submit" form="refund-modal-form" className="mr-adm-btn-primary">
-                Record Refund
+              <button type="submit" form="refund-modal-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                {isSaving ? "Processing..." : "Record Refund"}
               </button>
             </div>
           </div>
@@ -634,8 +646,8 @@ export default function AdminPaymentManagementTab() {
               <button type="button" className="mr-adm-btn-secondary" onClick={() => setSettlementRideId("")}>
                 Cancel
               </button>
-              <button type="submit" form="settlement-modal-form" className="mr-adm-btn-primary">
-                Apply Settlement
+              <button type="submit" form="settlement-modal-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                {isSaving ? "Applying..." : "Apply Settlement"}
               </button>
             </div>
           </div>

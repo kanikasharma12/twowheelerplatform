@@ -126,9 +126,7 @@ export default function AuthKycPanel() {
     user,
     isCustomerLoggedIn,
     logoutUser,
-    updateProfile,
     submitKycVerification,
-    resetKyc,
   } = useAuth();
 
   const isVerified = user.kycStatus === "verified";
@@ -216,10 +214,11 @@ export default function AuthKycPanel() {
     });
     setIsSavingKyc(false);
     if (!result?.ok) {
-      updateProfile({
-        emergencyContactName: kycForm.emergencyContactName.trim(),
-        emergencyContactPhone: kycForm.emergencyContactPhone.trim(),
+      setKycFeedback({
+        type: "error",
+        text: result?.error || "Could not update emergency contact. Please try again.",
       });
+      return;
     }
     setKycFeedback({ type: "success", text: "Emergency contact updated." });
   };
@@ -517,27 +516,6 @@ export default function AuthKycPanel() {
                 >
                   Update Emergency Contact
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetKyc();
-                    setKycFeedback({ type: "success", text: "KYC status reset to PENDING for testing." });
-                  }}
-                  style={{
-                    height: "38px",
-                    padding: "0 1rem",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    backgroundColor: "#f8fafc",
-                    color: "#334155",
-                    fontWeight: "600",
-                    fontSize: "0.83rem",
-                    cursor: "pointer",
-                  }}
-                >
-                  Reset KYC (Test)
-                </button>
               </div>
             </form>
           </div>
@@ -667,7 +645,7 @@ export default function AuthKycPanel() {
           </form>
         )}
 
-        {kycFeedback.text && !(isVerified && kycFeedback.text === "One-time KYC saved and marked as VERIFIED.") && (
+        {kycFeedback.text && !(isVerified && kycFeedback.text === "One-time KYC saved and verified.") && (
           <p
             role="status"
             style={{

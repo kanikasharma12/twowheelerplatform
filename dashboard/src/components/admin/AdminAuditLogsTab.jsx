@@ -127,13 +127,14 @@ export default function AdminAuditLogsTab() {
   }, [auditLogs]);
 
   const combinedLogs = useMemo(() => {
-    return [...sessionLogs, ...operationLogs, ...bookingHistoryLogs].sort((a, b) => {
-      const ta = new Date(a.timestamp || 0).getTime();
-      const tb = new Date(b.timestamp || 0).getTime();
-      const safeA = Number.isNaN(ta) ? 0 : ta;
-      const safeB = Number.isNaN(tb) ? 0 : tb;
-      return safeB - safeA;
-    });
+    const parseTs = (val) => {
+      if (!val) return 0;
+      const t = new Date(val).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+    return [...sessionLogs, ...operationLogs, ...bookingHistoryLogs].sort(
+      (a, b) => parseTs(b.createdAt || b.timestamp) - parseTs(a.createdAt || a.timestamp)
+    );
   }, [sessionLogs, operationLogs, bookingHistoryLogs]);
 
   const filteredLogs = useMemo(() => {

@@ -9,7 +9,8 @@ import { useBooking } from "../../context/BookingContext";
 import { clampNotPastDate, getTodayLocalDateStr } from "../../utils/dateUtils";
 
 export default function AdminBookingsSupportTab() {
-  const { user } = useAuth();
+  const { staffUser } = useAuth();
+  const user = staffUser || { role: "admin" };
   const {
     hubs,
     rides,
@@ -52,10 +53,14 @@ export default function AdminBookingsSupportTab() {
     });
   };
 
-  const saveModify = (rideId) => {
-    adminModifyBooking(rideId, rideDraft, user.role);
-    setEditingRideId(null);
-    setStatusMessage(`Booking ${rideId} updated and recorded in audit trail.`);
+  const saveModify = async (rideId) => {
+    const res = await adminModifyBooking(rideId, rideDraft, user.role);
+    if (res?.ok) {
+      setEditingRideId(null);
+      setStatusMessage(`Booking ${rideId} updated and recorded in audit trail.`);
+    } else if (res?.error) {
+      setStatusMessage(res.error);
+    }
   };
 
   const openSettle = (ride) => {
@@ -68,8 +73,8 @@ export default function AdminBookingsSupportTab() {
     });
   };
 
-  const submitSettle = (rideId) => {
-    const res = settleBookingDeposit(rideId, settleDraft, user.role);
+  const submitSettle = async (rideId) => {
+    const res = await settleBookingDeposit(rideId, settleDraft, user.role);
     if (res.ok) {
       setSettlingRideId(null);
       setStatusMessage(
@@ -78,17 +83,19 @@ export default function AdminBookingsSupportTab() {
     }
   };
 
-  const handleCreateTicket = (e) => {
+  const handleCreateTicket = async (e) => {
     e.preventDefault();
     if (!newTicketForm.subject.trim()) return;
-    const tkt = createSupportTicket(newTicketForm);
-    setNewTicketForm((p) => ({ ...p, subject: "", description: "" }));
-    setStatusMessage(`Support ticket ${tkt.id} logged.`);
+    const tkt = await createSupportTicket(newTicketForm);
+    if (tkt?.ok) {
+      setNewTicketForm((p) => ({ ...p, subject: "", description: "" }));
+      setStatusMessage(`Support ticket ${tkt.ticket.id} logged.`);
+    }
   };
 
-  const handleResolveTicket = (tkt) => {
+  const handleResolveTicket = async (tkt) => {
     const draft = ticketDrafts[tkt.id] || {};
-    resolveSupportTicket(
+    const res = await resolveSupportTicket(
       tkt.id,
       {
         status: "Resolved",
@@ -97,7 +104,9 @@ export default function AdminBookingsSupportTab() {
       },
       user.role
     );
-    setStatusMessage(`Ticket ${tkt.id} resolved and logged.`);
+    if (res?.ok) {
+      setStatusMessage(`Ticket ${tkt.id} resolved and logged.`);
+    }
   };
 
   return (
@@ -208,9 +217,17 @@ export default function AdminBookingsSupportTab() {
                     {ride.status === "Confirmed" && (
                       <button
                         type="button"
-                        onClick={() => {
-                          adminCancelBooking(ride.id, `Cancelled by ${user.role.toUpperCase()}`, user.role);
-                          setStatusMessage(`Booking ${ride.id} cancelled with refund preview.`);
+                        onClick={async () => {
+                          const res = await adminCancelBooking(
+                            ride.id,
+                            `Cancelled by ${String(user.role || "admin").toUpperCase()}`,
+                            user.role
+                          );
+                          if (res?.ok) {
+                            setStatusMessage(`Booking ${ride.id} cancelled.`);
+                          } else if (res?.error) {
+                            setStatusMessage(res.error);
+                          }
                         }}
                         style={{ padding: "0.3rem 0.58rem", borderRadius: "6px", border: "1px solid #fecaca", backgroundColor: "#fff5f5", color: "#b91c1c", fontSize: "0.76rem", fontWeight: "600", cursor: "pointer" }}
                       >

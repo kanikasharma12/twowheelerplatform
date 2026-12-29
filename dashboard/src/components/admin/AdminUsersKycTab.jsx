@@ -31,6 +31,8 @@ export default function AdminUsersKycTab() {
   const [kycError, setKycError] = useState("");
   const [kycSuccess, setKycSuccess] = useState("");
   const [isDecisionSaving, setIsDecisionSaving] = useState(false);
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const incomingSelectedId = location.state?.selectedUserId;
   const effectiveSelectedId = incomingSelectedId || selectedUserId;
@@ -60,6 +62,13 @@ export default function AdminUsersKycTab() {
     () => filterCustomerRecords(customerRecords, searchQuery, kycFilter),
     [customerRecords, searchQuery, kycFilter]
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedRecords = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, safePage, pageSize]);
 
   const selectedRider = effectiveSelectedId
     ? customerRecords.find((u) => u.userId === effectiveSelectedId) || null
@@ -196,7 +205,7 @@ export default function AdminUsersKycTab() {
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((rider) => {
+                pagedRecords.map((rider) => {
                   const badge = getKycMeta(rider.kycStatusKey);
                   const dlMeta = getLicenseExpiryMeta(rider.licenseExpiry);
                   const tone = getAvatarTone(rider.customerName);
@@ -336,6 +345,48 @@ export default function AdminUsersKycTab() {
             </tbody>
           </table>
         </div>
+
+        <div className="mra-pagination-bar">
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.65rem" }}>
+            <span className="mra-pagination-info">
+              Showing {filteredRecords.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
+              {Math.min(safePage * pageSize, filteredRecords.length)} of {filteredRecords.length} riders
+            </span>
+            <select
+              className="mr-adm-filter-select mra-footer-page-select"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              aria-label="Rows per page"
+              title="Rows per page"
+            >
+              {[10, 25, 50].map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </div>
+          <div className="mra-pagination-controls">
+            <button
+              type="button"
+              className="mr-adm-btn-secondary"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            <span className="mra-pagination-page">Page {safePage} of {totalPages}</span>
+            <button
+              type="button"
+              className="mr-adm-btn-secondary"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Selected Rider DL/ID Inspection Modal */}
@@ -397,6 +448,16 @@ export default function AdminUsersKycTab() {
             </div>
 
             <div style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}>
+              {kycError && (
+                <div className="mra-error" role="alert" style={{ marginBottom: "0.75rem" }}>
+                  {kycError}
+                </div>
+              )}
+              {kycSuccess && (
+                <div className="mra-success" role="status" style={{ marginBottom: "0.75rem" }}>
+                  {kycSuccess}
+                </div>
+              )}
               <div
                 style={{
                   display: "grid",

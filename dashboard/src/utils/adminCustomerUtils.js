@@ -18,14 +18,6 @@ const AVATAR_TONES = [
   { bg: "#fce7f3", color: "#be185d", border: "#fbcfe8" },
 ];
 
-const FALLBACK_ASSIGNMENTS = [
-  { bookingId: "BKG-9001", vehicleName: "Honda Activa 6G", hubName: "Elante Mall Mobility Hub", slot: "Today, 10:00 AM", status: "Confirmed" },
-  { bookingId: "BKG-9002", vehicleName: "Ather 450X", hubName: "Railway Station Pickup Point", slot: "Active (3h)", status: "Active" },
-  { bookingId: "BKG-9003", vehicleName: "Royal Enfield Hunter 350", hubName: "Sector 17 Plaza Hub", slot: "Today, 01:00 PM", status: "Confirmed" },
-  { bookingId: "BKG-9004", vehicleName: "TVS iQube Electric", hubName: "IT Park Express Stand", slot: "Completed", status: "Completed" },
-  { bookingId: "BKG-9005", vehicleName: "Bajaj Pulsar 220F", hubName: "Sector 17 Plaza Hub", slot: "On Hold (KYC)", status: "Pending" },
-];
-
 export function getInitials(name = "") {
   const parts = String(name || "MR")
     .trim()
@@ -90,24 +82,22 @@ export function buildAdminCustomerRecords(users = [], rides = []) {
   const safeUsers = Array.isArray(users) ? users : [];
   const safeRides = Array.isArray(rides) ? rides : [];
 
-  return safeUsers.map((rider, idx) => {
-    const matchedRide =
-      safeRides.find(
-        (r) =>
-          (r.customerId && r.customerId === rider.id) ||
-          (r.customerEmail && rider.email && r.customerEmail.toLowerCase() === rider.email.toLowerCase()) ||
-          (r.customerName && rider.name && r.customerName.toLowerCase() === rider.name.toLowerCase())
-      ) || safeRides[idx];
+  return safeUsers.map((rider) => {
+    const matchedRide = safeRides.find(
+      (r) =>
+        (r.customerId && r.customerId === rider.id) ||
+        (r.customerEmail && rider.email && r.customerEmail.toLowerCase() === rider.email.toLowerCase()) ||
+        (r.customerName && rider.name && r.customerName.toLowerCase() === rider.name.toLowerCase())
+    );
 
-    const fallback = FALLBACK_ASSIGNMENTS[idx % FALLBACK_ASSIGNMENTS.length];
-    const bookingId = matchedRide?.id || fallback.bookingId;
+    const bookingId = matchedRide?.id || "—";
     const assignedVehicle =
-      matchedRide?.vehicle?.name || matchedRide?.vehicleName || fallback.vehicleName;
-    const hubName = matchedRide?.hubName || fallback.hubName;
-    const rideStatus = matchedRide?.status || fallback.status;
+      matchedRide?.vehicle?.name || matchedRide?.vehicleName || "No active booking";
+    const hubName = matchedRide?.hubName || "—";
+    const rideStatus = matchedRide?.status || "None";
     const rideSlot = matchedRide
       ? `${matchedRide.pickupDate || "Today"}, ${matchedRide.pickupTime || "10:00"}`
-      : fallback.slot;
+      : "—";
 
     const dlReady = hasApprovedDrivingLicense(rider);
     const rawKycStatusKey = String(rider.kycStatus || "pending").toLowerCase();

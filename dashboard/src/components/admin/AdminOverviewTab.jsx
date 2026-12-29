@@ -28,7 +28,7 @@ function getShortEventTag(log) {
 
 function isWithinDateWindow(ride, dateWindow) {
   if (!dateWindow || dateWindow === "all") return true;
-  const rawDate = ride?.pickupDate || ride?.createdAt;
+  const rawDate = ride?.pickupDate || ride?.createdAtIso || ride?.createdAt;
   if (!rawDate) return false;
   const parsed = new Date(
     /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate)) ? `${rawDate}T00:00:00` : rawDate
@@ -160,7 +160,6 @@ export default function AdminOverviewTab({ dateWindow = "all", onNavigateTab }) 
             <strong className="mr-adm-kpi-value">
               ₹{Number(rentalRevenue).toLocaleString("en-IN")}
             </strong>
-            <span className="mr-adm-trend-pill">+14.2%</span>
           </div>
           <div className="mr-adm-kpi-sub">
             Gross collected: ₹{Number(grossCollected).toLocaleString("en-IN")}

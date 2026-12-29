@@ -75,6 +75,7 @@ export default function AdminBookingManagementTab() {
   const [historyId, setHistoryId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!historyId && !editingId && !cancelId) return undefined;
@@ -126,7 +127,10 @@ export default function AdminBookingManagementTab() {
 
   const saveOverride = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     const result = await adminModifyBooking(editingId, draft, staffUser?.role || "admin");
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -138,8 +142,11 @@ export default function AdminBookingManagementTab() {
 
   const cancelBooking = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     const reasonToUse = cancelReason.trim() || "Cancelled by admin";
     const result = await adminCancelBooking(cancelId, reasonToUse, staffUser?.role || "admin");
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -440,6 +447,7 @@ export default function AdminBookingManagementTab() {
                 </div>
 
                 <form id="modify-booking-form" onSubmit={saveOverride} style={{ overflowY: "auto", paddingRight: "0.25rem", margin: "0.75rem 0" }}>
+                  {error && <div className="mra-error" role="alert" style={{ marginBottom: "0.75rem" }}>{error}</div>}
                   <p className="mr-adm-table-sub" style={{ marginTop: 0 }}>
                     The mandatory reason is added to booking history and the Dashboard audit trail. Adjustment may be negative to waive a charge.
                   </p>
@@ -459,8 +467,8 @@ export default function AdminBookingManagementTab() {
                   <button type="button" className="mr-adm-btn-secondary" onClick={() => setEditingId("")}>
                     Close
                   </button>
-                  <button type="submit" form="modify-booking-form" className="mr-adm-btn-primary">
-                    Apply Override
+                  <button type="submit" form="modify-booking-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                    {isSaving ? "Saving..." : "Apply Override"}
                   </button>
                 </div>
               </div>
@@ -509,6 +517,7 @@ export default function AdminBookingManagementTab() {
                 </div>
 
                 <form id="cancel-booking-form" onSubmit={cancelBooking} style={{ overflowY: "auto", margin: "0.75rem 0", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                  {error && <div className="mra-error" role="alert">{error}</div>}
                   {ride && (() => {
                     const { paidAmount, dueAmount } = getBookingFinanceSummary(ride);
                     return (
@@ -533,8 +542,8 @@ export default function AdminBookingManagementTab() {
                   <button type="button" className="mr-adm-btn-secondary" onClick={() => setCancelId("")}>
                     Keep Booking
                   </button>
-                  <button type="submit" form="cancel-booking-form" className="mra-btn-danger">
-                    Confirm Cancel
+                  <button type="submit" form="cancel-booking-form" className="mra-btn-danger" disabled={isSaving}>
+                    {isSaving ? "Cancelling..." : "Confirm Cancel"}
                   </button>
                 </div>
               </div>

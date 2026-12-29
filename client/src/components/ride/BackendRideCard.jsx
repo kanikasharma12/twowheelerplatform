@@ -65,6 +65,9 @@ export default function BackendRideCard({
   const [requestedDropAt, setRequestedDropAt] = useState(() =>
     toLocalDatetimeInputStr(new Date(minExtendMs + 2 * 60 * 60 * 1000))
   );
+  useEffect(() => {
+    setRequestedDropAt(toLocalDatetimeInputStr(new Date(minExtendMs + 2 * 60 * 60 * 1000)));
+  }, [booking.dropAt, minExtendMs]);
   const [extendSaving, setExtendSaving] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -482,12 +485,34 @@ export default function BackendRideCard({
           {photos.length > 0 && (
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               {photos.map((src, idx) => (
-                <img
-                  key={idx}
-                  src={src}
-                  alt={`Inspection ${idx + 1}`}
-                  style={{ width: "68px", height: "48px", objectFit: "cover", borderRadius: "6px", border: "1px solid #cbd5e1" }}
-                />
+                <div key={idx} style={{ position: "relative", display: "inline-block" }}>
+                  <img
+                    src={src}
+                    alt={`Inspection ${idx + 1}`}
+                    style={{ width: "68px", height: "48px", objectFit: "cover", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Remove inspection photo ${idx + 1}`}
+                    onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    style={{
+                      position: "absolute",
+                      top: "-6px",
+                      right: "-6px",
+                      width: "18px",
+                      height: "18px",
+                      borderRadius: "999px",
+                      border: "none",
+                      background: "#0f172a",
+                      color: "#ffffff",
+                      fontSize: "11px",
+                      lineHeight: 1,
+                      cursor: "pointer",
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
           )}

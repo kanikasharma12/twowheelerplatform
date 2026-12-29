@@ -21,11 +21,17 @@ function InspectionCard({ ride, type, inspection, onSave }) {
   const [condition, setCondition] = useState(inspection?.condition || "Passed");
   const [notes, setNotes] = useState(inspection?.notes || "");
   const [savedFlag, setSavedFlag] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const isHandover = type === "handover";
   const photos = isHandover ? ride.preRidePhotos || [] : ride.postRidePhotos || [];
 
   const handleSaveClick = async () => {
-    await onSave({ condition, notes, completedAt: new Date().toISOString() });
+    setSaveError("");
+    const res = await onSave({ condition, notes, completedAt: new Date().toISOString() });
+    if (res && res.ok === false) {
+      setSaveError(res.error || "Failed to save inspection.");
+      return;
+    }
     setSavedFlag(true);
     window.setTimeout(() => setSavedFlag(false), 1800);
   };
@@ -81,6 +87,12 @@ function InspectionCard({ ride, type, inspection, onSave }) {
         </div>
       )}
 
+      {saveError && (
+        <p className="mra-error" role="alert" style={{ margin: "0 0 0.5rem" }}>
+          {saveError}
+        </p>
+      )}
+
       <button
         type="button"
         className="mr-adm-btn-primary"
@@ -102,6 +114,7 @@ export default function AdminFleetOperationsTab() {
   const [subTab, setSubTab] = useState("availability");
   const [maintenanceNotes, setMaintenanceNotes] = useState({});
   const [noteFeedback, setNoteFeedback] = useState("");
+  const [noteError, setNoteError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [pageSize, setPageSize] = useState(10);
@@ -177,8 +190,14 @@ export default function AdminFleetOperationsTab() {
   }, [inspectionItems, inspectionFilter]);
 
   const handleSaveNote = async (vehicle) => {
+    setNoteError("");
+    setNoteFeedback("");
     const noteText = maintenanceNotes[vehicle.id] ?? vehicle.maintenanceNotes ?? "";
-    await updateVehicle(vehicle.id, { maintenanceNotes: noteText }, actorRole);
+    const res = await updateVehicle(vehicle.id, { maintenanceNotes: noteText }, actorRole);
+    if (!res?.ok) {
+      setNoteError(res?.error || `Failed to save maintenance note for ${vehicle.name}.`);
+      return;
+    }
     setNoteFeedback(`Maintenance note saved for ${vehicle.name}.`);
     window.setTimeout(() => setNoteFeedback(""), 2200);
   };
@@ -274,6 +293,11 @@ export default function AdminFleetOperationsTab() {
             </div>
           </div>
 
+          {noteError && (
+            <p className="mra-error" role="alert" style={{ marginBottom: "0.85rem" }}>
+              {noteError}
+            </p>
+          )}
           {noteFeedback && (
             <p className="mra-success" role="status" style={{ marginBottom: "0.85rem" }}>
               {noteFeedback}

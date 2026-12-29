@@ -129,6 +129,10 @@ export default function VehiclesPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    const dateParam = params.get("date");
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      setPickupDate?.(dateParam);
+    }
     const hubParam = params.get("hub") || location.state?.hubId || "";
     const locParam =
       params.get("loc") ||
@@ -243,7 +247,8 @@ export default function VehiclesPage() {
       const hubMatch = isAllHubs
         ? filteredHubs.length === 0
           ? false
-          : allowedHubIds.has(v.hubId)
+          : allowedHubIds.has(v.hubId) ||
+            (!v.hubId && !areaQuery.trim() && maxDistanceKm >= 10)
         : v.hubId === selectedHubId ||
           (activeHub &&
             String(v.hubName || v.hub || "")
@@ -279,6 +284,8 @@ export default function VehiclesPage() {
     pickupTime,
     durationHours,
     sortBy,
+    areaQuery,
+    maxDistanceKm,
   ]);
 
   const handleViewDetails = (vehicle) => {
@@ -493,6 +500,9 @@ export default function VehiclesPage() {
                         {s.hours}h
                       </option>
                     ))}
+                    <option value={72}>72h (3 Days)</option>
+                    <option value={168}>168h (7 Days)</option>
+                    <option value={720}>720h (30 Days)</option>
                   </select>
                 </label>
               </div>

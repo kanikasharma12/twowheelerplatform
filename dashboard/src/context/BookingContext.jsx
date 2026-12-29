@@ -255,6 +255,8 @@ function normalizeBackendVehicle(vehicle) {
     securityDeposit: Number(pricing.securityDeposit ?? vehicle.securityDeposit ?? 1000),
     lateFeePerHour: Number(pricing.lateFeePerHour ?? vehicle.lateFeePerHour ?? 75),
     gracePeriodMinutes: Number(vehicle.gracePeriodMinutes ?? 15),
+    maintenanceNotes: vehicle.maintenanceNotes || "",
+    fuelPolicy: vehicle.fuelPolicy || "Same-to-same",
     image: (Array.isArray(vehicle.images) && vehicle.images[0]) || vehicle.image || "",
     images: Array.isArray(vehicle.images) ? vehicle.images : vehicle.image ? [vehicle.image] : [],
     available: status === "available",
@@ -271,7 +273,12 @@ function normalizeBackendBooking(booking) {
     pickup && drop && !Number.isNaN(pickup.getTime()) && !Number.isNaN(drop.getTime())
       ? Math.max(1, Math.round((drop - pickup) / (1000 * 60 * 60)))
       : 3;
-  const pickupDate = pickup && !Number.isNaN(pickup.getTime()) ? pickup.toISOString().slice(0, 10) : "";
+  const pickupDate =
+    pickup && !Number.isNaN(pickup.getTime())
+      ? `${pickup.getFullYear()}-${String(pickup.getMonth() + 1).padStart(2, "0")}-${String(
+          pickup.getDate()
+        ).padStart(2, "0")}`
+      : "";
   const pickupTime =
     pickup && !Number.isNaN(pickup.getTime())
       ? `${String(pickup.getHours()).padStart(2, "0")}:${String(pickup.getMinutes()).padStart(2, "0")}`
@@ -319,6 +326,9 @@ function normalizeBackendBooking(booking) {
     rawStatus: booking.status,
     paymentStatus: displayPaymentStatus,
     payment: booking.payment || null,
+    handoverInspection: booking.handoverInspection || null,
+    returnInspection: booking.returnInspection || null,
+    adminNote: booking.adminNote || "",
     preRideChecklist: booking.preRideChecklist || null,
     extensionRequest: booking.extensionRequest || null,
     depositRefund: booking.depositRefund || {
@@ -329,9 +339,53 @@ function normalizeBackendBooking(booking) {
     lateFee: Number(booking.payment?.securityDeposit?.lateFeeDeducted || 0),
     damageDeduction: Number(booking.payment?.securityDeposit?.damageFeeDeducted || 0),
     refundAmount: Number(booking.payment?.refundedAmount || 0),
+    paymentRefundedAmount: Number(booking.payment?.refundedAmount || 0),
+    depositSettlementRefunded:
+      booking.payment?.securityDeposit?.status &&
+      booking.payment.securityDeposit.status !== "held"
+        ? Number(booking.payment.securityDeposit.releasedAmount || 0)
+        : 0,
     createdAt: booking.createdAt ? new Date(booking.createdAt).toLocaleString() : "",
-    bookingHistory: [],
-    paymentRefunds: [],
+    createdAtIso: booking.createdAt || "",
+    bookingHistory: Array.isArray(booking.bookingHistory)
+      ? booking.bookingHistory
+      : [
+          ...(booking.createdAt
+            ? [
+                {
+                  action: "BOOKING_CREATED",
+                  note: `Booking created (${displayStatus})`,
+                  createdAt: new Date(booking.createdAt).toLocaleString(),
+                },
+              ]
+            : []),
+          ...(booking.adminNote
+            ? [
+                {
+                  action: "ADMIN_OVERRIDE",
+                  note: booking.adminNote,
+                  createdAt: booking.updatedAt
+                    ? new Date(booking.updatedAt).toLocaleString()
+                    : "",
+                },
+              ]
+            : []),
+        ],
+    paymentRefunds: Array.isArray(booking.paymentRefunds)
+      ? booking.paymentRefunds
+      : Number(booking.payment?.refundedAmount || 0) > 0
+      ? [
+          {
+            id: String(booking.payment?._id || booking._id),
+            amount: Number(booking.payment.refundedAmount),
+            reason: booking.payment?.note || "Refund recorded",
+            createdAt: booking.payment?.updatedAt
+              ? new Date(booking.payment.updatedAt).toLocaleString()
+              : "",
+            type: "Recorded",
+          },
+        ]
+      : [],
   };
 }
 
@@ -432,8 +486,56 @@ export function BookingProvider({ children }) {
       if (Array.isArray(data?.coupons)) {
         setCoupons(data.coupons);
       }
-    } catch {
-      // Keep existing coupons if endpoint is temporarily unreachable
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to load coupons.");
+    }
+  }, [adminFetch, isStaffLoggedIn, staffToken]);
+
+  const normalizeSupportTicket = useCallback((ticket) => {
+    if (!ticket) return null;
+    return {
+      ...ticket,
+      id: ticket.id || String(ticket._id || ""),
+      createdAt: ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : "",
+      messages: Array.isArray(ticket.messages)
+        ? ticket.messages.map((m) => ({
+            ...m,
+            id: m.id || String(m._id || `MSG-${Date.now()}`),
+            createdAt: m.createdAt ? new Date(m.createdAt).toLocaleString() : "",
+          }))
+        : [],
+    };
+  }, []);
+
+  const refreshSupportTickets = useCallback(async () => {
+    if (!isStaffLoggedIn || !staffToken) return;
+    try {
+      const data = await adminFetch("/admin/support");
+      if (Array.isArray(data?.tickets)) {
+        setSupportTickets(data.tickets.map(normalizeSupportTicket).filter(Boolean));
+      }
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to load support tickets.");
+    }
+  }, [adminFetch, isStaffLoggedIn, staffToken, normalizeSupportTicket]);
+
+  const refreshAuditLogs = useCallback(async () => {
+    if (!isStaffLoggedIn || !staffToken) return;
+    try {
+      const data = await adminFetch("/admin/audit-logs");
+      if (Array.isArray(data?.logs)) {
+        setAuditLogs(
+          data.logs.map((log) => ({
+            ...log,
+            id: log.id || String(log._id || ""),
+            timestamp: log.createdAt
+              ? new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : log.timestamp || "",
+          }))
+        );
+      }
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to load audit logs.");
     }
   }, [adminFetch, isStaffLoggedIn, staffToken]);
 
@@ -442,8 +544,18 @@ export function BookingProvider({ children }) {
       refreshVehicles();
       refreshBookings();
       refreshCoupons();
+      refreshSupportTickets();
+      refreshAuditLogs();
     }
-  }, [isStaffLoggedIn, staffToken, refreshVehicles, refreshBookings, refreshCoupons]);
+  }, [
+    isStaffLoggedIn,
+    staffToken,
+    refreshVehicles,
+    refreshBookings,
+    refreshCoupons,
+    refreshSupportTickets,
+    refreshAuditLogs,
+  ]);
 
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(600);
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
@@ -628,10 +740,10 @@ export function BookingProvider({ children }) {
     [pickupDate, pickupTime, durationHours, rides]
   );
 
-  const addAuditLog = useCallback((actorRole, action, targetId, details) => {
-    const now = new Date();
-    setAuditLogs((prev) => [
-      {
+  const addAuditLog = useCallback(
+    (actorRole, action, targetId, details) => {
+      const now = new Date();
+      const entry = {
         id: `AUD-${Date.now()}-${Math.floor(Math.random() * 100)}`,
         timestamp: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         createdAt: now.toISOString(),
@@ -639,32 +751,22 @@ export function BookingProvider({ children }) {
         action,
         targetId,
         details,
-      },
-      ...prev,
-    ]);
-  }, []);
-
-  const toggleVehicleAvailability = useCallback((vehicleId) => {
-    setVehicles((prev) =>
-      prev.map((veh) =>
-        veh.id === vehicleId ? { ...veh, available: !veh.available, retired: false } : veh
-      )
-    );
-  }, []);
-
-  const toggleVehicleMaintenance = useCallback((vehicleId) => {
-    setVehicles((prev) =>
-      prev.map((veh) => {
-        if (veh.id !== vehicleId) return veh;
-        const nextMaint = !veh.maintenance;
-        return {
-          ...veh,
-          maintenance: nextMaint,
-          available: nextMaint ? false : true,
-        };
-      })
-    );
-  }, []);
+      };
+      setAuditLogs((prev) => [entry, ...prev]);
+      if (isStaffLoggedIn && staffToken) {
+        adminFetch("/admin/audit-logs", {
+          method: "POST",
+          body: JSON.stringify({
+            actorRole: actorRole || "admin",
+            action,
+            targetId,
+            details,
+          }),
+        }).catch(() => {});
+      }
+    },
+    [adminFetch, isStaffLoggedIn, staffToken]
+  );
 
   const setVehicleStatus = useCallback(
     async (vehicleId, status, actorRole = "fleet") => {
@@ -697,6 +799,24 @@ export function BookingProvider({ children }) {
       }
     },
     [adminFetch, addAuditLog]
+  );
+
+  const toggleVehicleAvailability = useCallback(
+    async (vehicleId, actorRole = "fleet") => {
+      const current = vehicles.find((veh) => veh.id === vehicleId);
+      const nextStatus = current?.available ? "Maintenance" : "Available";
+      return setVehicleStatus(vehicleId, nextStatus, actorRole);
+    },
+    [vehicles, setVehicleStatus]
+  );
+
+  const toggleVehicleMaintenance = useCallback(
+    async (vehicleId, actorRole = "fleet") => {
+      const current = vehicles.find((veh) => veh.id === vehicleId);
+      const nextStatus = current?.maintenance ? "Available" : "Maintenance";
+      return setVehicleStatus(vehicleId, nextStatus, actorRole);
+    },
+    [vehicles, setVehicleStatus]
   );
 
   const addVehicle = useCallback(
@@ -769,6 +889,42 @@ export function BookingProvider({ children }) {
       if (updates.category !== undefined) payload.category = updates.category;
       if (updates.fuelType !== undefined) payload.fuelType = updates.fuelType;
       if (updates.transmission !== undefined) payload.transmission = updates.transmission;
+      if (updates.maintenanceNotes !== undefined) {
+        payload.maintenanceNotes = String(updates.maintenanceNotes || "").trim();
+      }
+      if (updates.fuelPolicy !== undefined) {
+        payload.fuelPolicy = String(updates.fuelPolicy || "").trim();
+      }
+      if (updates.documents !== undefined) {
+        payload.documents = updates.documents;
+      }
+      if (
+        updates.hourlyRate !== undefined ||
+        updates.dailyRate !== undefined ||
+        updates.securityDeposit !== undefined ||
+        updates.lateFeePerHour !== undefined ||
+        updates.slot3hRate !== undefined ||
+        updates.pricing !== undefined
+      ) {
+        const existingVehicle = vehicles.find((v) => v.id === vehicleId);
+        payload.pricing = {
+          slot3h: Number(updates.pricing?.slot3h ?? updates.slot3hRate ?? existingVehicle?.slot3hRate ?? 0),
+          hourly: Number(updates.pricing?.hourly ?? updates.hourlyRate ?? existingVehicle?.hourlyRate ?? 49),
+          daily: Number(updates.pricing?.daily ?? updates.dailyRate ?? existingVehicle?.dailyRate ?? 499),
+          securityDeposit: Number(
+            updates.pricing?.securityDeposit ??
+              updates.securityDeposit ??
+              existingVehicle?.securityDeposit ??
+              1000
+          ),
+          lateFeePerHour: Number(
+            updates.pricing?.lateFeePerHour ??
+              updates.lateFeePerHour ??
+              existingVehicle?.lateFeePerHour ??
+              75
+          ),
+        };
+      }
       if (hubMatch || updates.hubName) payload.hub = hubMatch ? hubMatch.name : updates.hubName;
       if (updates.imageUrl !== undefined && String(updates.imageUrl).trim()) {
         payload.images = [String(updates.imageUrl).trim()];
@@ -791,7 +947,7 @@ export function BookingProvider({ children }) {
         return { ok: false, error: err instanceof Error ? err.message : "Failed to update vehicle." };
       }
     },
-    [adminFetch, hubs, addAuditLog]
+    [adminFetch, hubs, vehicles, addAuditLog]
   );
 
   const deleteVehicle = useCallback(
@@ -834,10 +990,14 @@ export function BookingProvider({ children }) {
         securityDeposit: Math.max(0, Number(pricingUpdates.securityDeposit ?? existing?.securityDeposit ?? 1000)),
         lateFeePerHour: Math.max(0, Number(pricingUpdates.lateFeePerHour ?? existing?.lateFeePerHour ?? 75)),
       };
+      const nextGrace = Math.max(
+        0,
+        Number(pricingUpdates.gracePeriodMinutes ?? existing?.gracePeriodMinutes ?? 15)
+      );
       try {
         const data = await adminFetch(`/vehicles/${vehicleId}`, {
           method: "PUT",
-          body: JSON.stringify({ pricing: nextPricing }),
+          body: JSON.stringify({ pricing: nextPricing, gracePeriodMinutes: nextGrace }),
         });
         const normalized = normalizeBackendVehicle(data.vehicle);
         if (normalized) {
@@ -853,26 +1013,43 @@ export function BookingProvider({ children }) {
   );
 
   const updateRideFleetInspection = useCallback(
-    (rideId, inspectionType, inspection, actorRole = "fleet") => {
+    async (rideId, inspectionType, inspection, actorRole = "fleet") => {
       if (inspectionType !== "handover" && inspectionType !== "return") {
         throw new Error(`Unsupported fleet inspection type: ${inspectionType}`);
       }
-      setRides((prev) =>
-        prev.map((ride) =>
-          ride.id === rideId
-            ? { ...ride, [`${inspectionType}Inspection`]: inspection }
-            : ride
-        )
-      );
-      addAuditLog(
-        actorRole,
-        `${inspectionType.toUpperCase()}_INSPECTION`,
-        rideId,
-        `${inspectionType === "handover" ? "Handover" : "Return"} inspection recorded.`
-      );
-      return { ok: true };
+      try {
+        const data = await adminFetch(`/admin/bookings/${rideId}/inspection`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            inspectionType,
+            condition: inspection?.condition || "Passed",
+            notes: inspection?.notes || "",
+          }),
+        });
+        if (data?.booking) {
+          const normalized = normalizeBackendBooking(data.booking);
+          setRides((prev) => prev.map((ride) => (ride.id === rideId ? normalized : ride)));
+        } else {
+          setRides((prev) =>
+            prev.map((ride) =>
+              ride.id === rideId
+                ? { ...ride, [`${inspectionType}Inspection`]: inspection }
+                : ride
+            )
+          );
+        }
+        addAuditLog(
+          actorRole,
+          `${inspectionType.toUpperCase()}_INSPECTION`,
+          rideId,
+          `${inspectionType === "handover" ? "Handover" : "Return"} inspection recorded.`
+        );
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to save inspection." };
+      }
     },
-    [addAuditLog]
+    [adminFetch, addAuditLog]
   );
 
   const addCoupon = useCallback(
@@ -1547,10 +1724,29 @@ export function BookingProvider({ children }) {
       const reason = String(updates.reason || updates.note || "").trim();
       if (!reason) return { ok: false, error: "A reason is required for booking changes." };
       const nextStatusRaw = String(updates.status || "confirmed").trim().toLowerCase().replace(/\s+/g, "_");
+      let pickupAt = updates.pickupAt;
+      let dropAt = updates.dropAt;
+      if (!pickupAt && updates.pickupDate && updates.pickupTime) {
+        const parsedPickup = new Date(`${updates.pickupDate}T${updates.pickupTime}:00`);
+        if (!Number.isNaN(parsedPickup.getTime())) {
+          pickupAt = parsedPickup.toISOString();
+          if (!dropAt && Number(updates.durationHours) > 0) {
+            dropAt = new Date(parsedPickup.getTime() + Number(updates.durationHours) * 3600000).toISOString();
+          }
+        }
+      }
       try {
-        const data = await adminFetch(`/admin/bookings/${rideId}/status`, {
+        const data = await adminFetch(`/admin/bookings/${rideId}`, {
           method: "PATCH",
-          body: JSON.stringify({ status: nextStatusRaw }),
+          body: JSON.stringify({
+            hub: updates.hub || updates.hubId,
+            vehicleId: updates.vehicleId,
+            pickupAt,
+            dropAt,
+            status: nextStatusRaw,
+            adjustmentAmount: updates.adjustmentAmount,
+            reason,
+          }),
         });
         if (data?.booking) {
           const normalized = normalizeBackendBooking(data.booking);
@@ -1628,34 +1824,50 @@ export function BookingProvider({ children }) {
   );
 
   const updateRidePaymentStatus = useCallback(
-    (rideId, status, reason = "", actorRole = "admin") => {
+    async (rideId, status, reason = "", actorRole = "admin") => {
       if (!["Paid", "Pending", "Failed"].includes(status)) {
         return { ok: false, error: "Unsupported payment status." };
       }
       const ride = rides.find((item) => item.id === rideId);
       if (!ride) return { ok: false, error: "Booking not found." };
-      setRides((prev) =>
-        prev.map((item) =>
-          item.id === rideId
-            ? {
-                ...item,
-                paymentStatus: status,
-                paymentHistory: [
-                  ...(item.paymentHistory || []),
-                  { status, reason: String(reason || "").trim(), createdAt: new Date().toLocaleString() },
-                ],
-              }
-            : item
-        )
-      );
-      addAuditLog(actorRole, "PAYMENT_STATUS_UPDATED", rideId, `Payment marked ${status}.${reason ? ` Reason: ${reason}` : ""}`);
-      return { ok: true };
+      const paymentId = ride.payment?._id;
+      if (!paymentId) {
+        return { ok: false, error: "No linked payment record found for this booking." };
+      }
+      try {
+        const data = await adminFetch(`/payments/${paymentId}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: status.toLowerCase(),
+            note: String(reason || "").trim(),
+          }),
+        });
+        setRides((prev) =>
+          prev.map((item) =>
+            item.id === rideId
+              ? {
+                  ...item,
+                  paymentStatus: status,
+                  payment: data?.payment || { ...(item.payment || {}), status: status.toLowerCase() },
+                  paymentHistory: [
+                    ...(item.paymentHistory || []),
+                    { status, reason: String(reason || "").trim(), createdAt: new Date().toLocaleString() },
+                  ],
+                }
+              : item
+          )
+        );
+        addAuditLog(actorRole, "PAYMENT_STATUS_UPDATED", rideId, `Payment marked ${status}.${reason ? ` Reason: ${reason}` : ""}`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update payment status." };
+      }
     },
-    [rides, addAuditLog]
+    [rides, adminFetch, addAuditLog]
   );
 
   const processPaymentRefund = useCallback(
-    (rideId, amount, reason, actorRole = "admin") => {
+    async (rideId, amount, reason, actorRole = "admin") => {
       const ride = rides.find((item) => item.id === rideId);
       if (!ride) return { ok: false, error: "Booking not found." };
       const cleanReason = String(reason || "").trim();
@@ -1673,43 +1885,58 @@ export function BookingProvider({ children }) {
       if (refundAmount > remainingRefundable) {
         return { ok: false, error: `Refund cannot exceed the remaining paid balance of ₹${remainingRefundable}.` };
       }
-      const updatedRefundTotal = alreadyRefunded + refundAmount;
-      const isFullyRefunded =
-        updatedRefundTotal + depositRefunded >= Number(ride.totalPaid || 0);
-      const refundRecord = {
-        id: `REF-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        amount: refundAmount,
-        reason: cleanReason,
-        createdAt: new Date().toLocaleString(),
-        type: "Manual",
-      };
-      setRides((prev) =>
-        prev.map((item) =>
-          item.id === rideId
-            ? {
-                ...item,
-                paymentRefundedAmount: updatedRefundTotal,
-                paymentStatus: isFullyRefunded ? "Refunded" : "Partially Refunded",
-                paymentRefunds: [...(item.paymentRefunds || []), refundRecord],
-              }
-            : item
-        )
-      );
-      addAuditLog(actorRole, "PAYMENT_REFUNDED", rideId, `Refund ₹${refundAmount} processed. Reason: ${cleanReason}`);
-      return {
-        ok: true,
-        refund: refundRecord,
-        remainingRefundable: Math.max(
-          0,
-          Number(ride.totalPaid || 0) - updatedRefundTotal - depositRefunded
-        ),
-      };
+      const paymentId = ride.payment?._id;
+      if (!paymentId) {
+        return { ok: false, error: "No linked payment record found for this booking." };
+      }
+      try {
+        const data = await adminFetch(`/payments/${paymentId}/refund`, {
+          method: "POST",
+          body: JSON.stringify({ amount: refundAmount, note: cleanReason }),
+        });
+        const updatedRefundTotal = Number(data?.payment?.refundedAmount ?? alreadyRefunded + refundAmount);
+        const isFullyRefunded =
+          data?.payment?.status === "refunded" ||
+          updatedRefundTotal + depositRefunded >= Number(ride.totalPaid || 0);
+        const refundRecord = {
+          id: `REF-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          amount: refundAmount,
+          reason: cleanReason,
+          createdAt: new Date().toLocaleString(),
+          type: "Manual",
+        };
+        setRides((prev) =>
+          prev.map((item) =>
+            item.id === rideId
+              ? {
+                  ...item,
+                  payment: data?.payment || item.payment,
+                  paymentRefundedAmount: updatedRefundTotal,
+                  refundAmount: updatedRefundTotal,
+                  paymentStatus: isFullyRefunded ? "Refunded" : "Partially Refunded",
+                  paymentRefunds: [...(item.paymentRefunds || []), refundRecord],
+                }
+              : item
+          )
+        );
+        addAuditLog(actorRole, "PAYMENT_REFUNDED", rideId, `Refund ₹${refundAmount} processed. Reason: ${cleanReason}`);
+        return {
+          ok: true,
+          refund: refundRecord,
+          remainingRefundable: Math.max(
+            0,
+            Number(ride.totalPaid || 0) - updatedRefundTotal - depositRefunded
+          ),
+        };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to process refund." };
+      }
     },
-    [rides, addAuditLog]
+    [rides, adminFetch, addAuditLog]
   );
 
   const settleBookingDeposit = useCallback(
-    (rideId, { damageDeduction = 0, overdueMinutes, note = "" }, actorRole = "support") => {
+    async (rideId, { damageDeduction = 0, overdueMinutes, note = "" }, actorRole = "support") => {
       const target = rides.find((r) => r.id === rideId);
       if (!target) return { ok: false, error: "Booking not found." };
       if (target.depositStatus !== "Held") {
@@ -1728,111 +1955,121 @@ export function BookingProvider({ children }) {
         damageDeduction: Number(damageDeduction || 0),
       });
 
-      setRides((prev) =>
-        prev.map((r) =>
-          r.id === rideId
-            ? {
-                ...r,
-                status: r.status === "Confirmed" ? "Confirmed" : "Completed",
-                overdueMinutes: bill.lateBreakdown.overdueMinutes,
-                lateFee: bill.lateFee,
-                damageDeduction: bill.damageDeduction,
-                depositStatus: bill.depositStatus,
-                refundAmount: bill.depositRefundable,
-                depositSettlementRefunded: bill.depositRefundable,
-                finalBill: bill,
-              }
-            : r
-        )
-      );
+      const paymentId = target.payment?._id;
+      if (!paymentId) {
+        return { ok: false, error: "No linked payment record found for this booking." };
+      }
 
-      pushNotification({
-        dedupeKey: `settle-${rideId}-${bill.depositRefundable}-${bill.depositDeducted}`,
-        type: "deposit",
-        code: "NTF-05",
-        title: "Deposit Settlement Updated",
-        message: `${rideId} deposit settled (${bill.depositStatus}): ₹${bill.depositRefundable} refundable, ₹${bill.depositDeducted} deducted.${note ? ` Note: ${note}` : ""}`,
-        rideId,
-      });
+      try {
+        const data = await adminFetch(`/payments/${paymentId}/settle-deposit`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            lateFeeDeducted: bill.lateFee,
+            damageFeeDeducted: bill.damageDeduction,
+            note: String(note || "").trim(),
+          }),
+        });
 
-      addAuditLog(
-        actorRole,
-        "DEPOSIT_SETTLED",
-        rideId,
-        `Deposit ${bill.depositStatus}: Refund ₹${bill.depositRefundable}, Deducted ₹${bill.depositDeducted}. ${note}`
-      );
+        setRides((prev) =>
+          prev.map((r) =>
+            r.id === rideId
+              ? {
+                  ...r,
+                  payment: data?.payment || r.payment,
+                  status: r.status === "Confirmed" ? "Confirmed" : "Completed",
+                  overdueMinutes: bill.lateBreakdown.overdueMinutes,
+                  lateFee: bill.lateFee,
+                  damageDeduction: bill.damageDeduction,
+                  depositStatus: bill.depositStatus,
+                  refundAmount: bill.depositRefundable,
+                  depositSettlementRefunded: bill.depositRefundable,
+                  finalBill: bill,
+                }
+              : r
+          )
+        );
 
-      return { ok: true, bill };
+        pushNotification({
+          dedupeKey: `settle-${rideId}-${bill.depositRefundable}-${bill.depositDeducted}`,
+          type: "deposit",
+          code: "NTF-05",
+          title: "Deposit Settlement Updated",
+          message: `${rideId} deposit settled (${bill.depositStatus}): ₹${bill.depositRefundable} refundable, ₹${bill.depositDeducted} deducted.${note ? ` Note: ${note}` : ""}`,
+          rideId,
+        });
+
+        addAuditLog(
+          actorRole,
+          "DEPOSIT_SETTLED",
+          rideId,
+          `Deposit ${bill.depositStatus}: Refund ₹${bill.depositRefundable}, Deducted ₹${bill.depositDeducted}. ${note}`
+        );
+
+        return { ok: true, bill };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to settle security deposit." };
+      }
     },
-    [rides, pushNotification, addAuditLog]
+    [rides, adminFetch, pushNotification, addAuditLog]
   );
 
   const createSupportTicket = useCallback(
-    ({ rideId, customerName, category, subject, description, priority = "Normal" }) => {
+    async ({ rideId, customerName, category, subject, description, priority = "Normal" }) => {
       const cleanSubject = String(subject || "").trim();
       if (!cleanSubject) return { ok: false, error: "Ticket subject is required." };
-      const createdAt = new Date().toLocaleString();
-      const ticket = {
-        id: `TKT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        rideId: rideId || "GENERAL",
-        customerName: customerName || "Customer",
-        category: category || "General Support",
-        subject: cleanSubject,
-        description: description?.trim() || "",
-        status: "Open",
-        priority: ["High", "Normal", "Low"].includes(priority) ? priority : "Normal",
-        messages: description?.trim()
-          ? [{
-              id: `MSG-${Date.now()}`,
-              author: customerName || "Customer",
-              role: "customer",
-              text: description.trim(),
-              createdAt,
-            }]
-          : [],
-        resolutionNote: "",
-        refundAdjustment: 0,
-        createdAt,
-      };
-      setSupportTickets((prev) => [ticket, ...prev]);
-      addAuditLog("support", "SUPPORT_TICKET_CREATED", ticket.id, `Created support ticket: ${cleanSubject}`);
-      return { ok: true, ticket };
+      try {
+        const data = await adminFetch("/admin/support", {
+          method: "POST",
+          body: JSON.stringify({
+            rideId: rideId || "GENERAL",
+            customerName: customerName || "Customer",
+            category: category || "General Support",
+            subject: cleanSubject,
+            description: description?.trim() || "",
+            priority: ["High", "Normal", "Low"].includes(priority) ? priority : "Normal",
+          }),
+        });
+        const ticket = normalizeSupportTicket(data?.ticket);
+        if (ticket) {
+          setSupportTickets((prev) => [ticket, ...prev]);
+          addAuditLog("support", "SUPPORT_TICKET_CREATED", ticket.id, `Created support ticket: ${cleanSubject}`);
+        }
+        return { ok: true, ticket };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to create support ticket." };
+      }
     },
-    [addAuditLog]
+    [adminFetch, normalizeSupportTicket, addAuditLog]
   );
 
   const replySupportTicket = useCallback(
-    (ticketId, message, actorRole = "support") => {
+    async (ticketId, message, actorRole = "support") => {
       const text = String(message || "").trim();
       if (!text) return { ok: false, error: "Reply cannot be empty." };
       const ticket = supportTickets.find((item) => item.id === ticketId);
       if (!ticket) return { ok: false, error: "Support ticket not found." };
-      const reply = {
-        id: `MSG-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        author: actorRole === "admin" ? "Admin" : "Support",
-        role: "admin",
-        text,
-        createdAt: new Date().toLocaleString(),
-      };
-      setSupportTickets((prev) =>
-        prev.map((item) =>
-          item.id === ticketId
-            ? {
-                ...item,
-                messages: [...(item.messages || []), reply],
-                status: item.status === "Open" ? "In Progress" : item.status,
-              }
-            : item
-        )
-      );
-      addAuditLog(actorRole, "SUPPORT_REPLY_ADDED", ticketId, `Added support reply to ${ticketId}.`);
-      return { ok: true };
+      try {
+        const data = await adminFetch(`/admin/support/${ticketId}/reply`, {
+          method: "PATCH",
+          body: JSON.stringify({ text }),
+        });
+        const updated = normalizeSupportTicket(data?.ticket);
+        if (updated) {
+          setSupportTickets((prev) =>
+            prev.map((item) => (item.id === ticketId ? updated : item))
+          );
+        }
+        addAuditLog(actorRole, "SUPPORT_REPLY_ADDED", ticketId, `Added support reply to ${ticketId}.`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to send support reply." };
+      }
     },
-    [supportTickets, addAuditLog]
+    [supportTickets, adminFetch, normalizeSupportTicket, addAuditLog]
   );
 
   const updateSupportTicket = useCallback(
-    (ticketId, updates, actorRole = "support") => {
+    async (ticketId, updates, actorRole = "support") => {
       if (!["Open", "In Progress", "Resolved"].includes(updates.status)) {
         return { ok: false, error: "Unsupported support ticket status." };
       }
@@ -1842,24 +2079,33 @@ export function BookingProvider({ children }) {
       if (!supportTickets.some((ticket) => ticket.id === ticketId)) {
         return { ok: false, error: "Support ticket not found." };
       }
-      setSupportTickets((prev) =>
-        prev.map((ticket) =>
-          ticket.id === ticketId ? { ...ticket, ...updates } : ticket
-        )
-      );
-      addAuditLog(
-        actorRole,
-        "SUPPORT_TICKET_UPDATED",
-        ticketId,
-        `Ticket set to ${updates.status} / ${updates.priority}.${updates.resolutionNote ? ` ${updates.resolutionNote}` : ""}`
-      );
-      return { ok: true };
+      try {
+        const data = await adminFetch(`/admin/support/${ticketId}`, {
+          method: "PATCH",
+          body: JSON.stringify(updates),
+        });
+        const updated = normalizeSupportTicket(data?.ticket);
+        if (updated) {
+          setSupportTickets((prev) =>
+            prev.map((ticket) => (ticket.id === ticketId ? updated : ticket))
+          );
+        }
+        addAuditLog(
+          actorRole,
+          "SUPPORT_TICKET_UPDATED",
+          ticketId,
+          `Ticket set to ${updates.status} / ${updates.priority}.${updates.resolutionNote ? ` ${updates.resolutionNote}` : ""}`
+        );
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to update support ticket." };
+      }
     },
-    [supportTickets, addAuditLog]
+    [supportTickets, adminFetch, normalizeSupportTicket, addAuditLog]
   );
 
   const resolveSupportTicket = useCallback(
-    (ticketId, { status = "Resolved", resolutionNote = "", refundAdjustment = 0 }, actorRole = "support") => {
+    async (ticketId, { status = "Resolved", resolutionNote = "", refundAdjustment = 0 }, actorRole = "support") => {
       if (!String(resolutionNote || "").trim()) {
         return { ok: false, error: "A resolution note is required." };
       }
@@ -1867,50 +2113,56 @@ export function BookingProvider({ children }) {
       if (!targetTicket) return { ok: false, error: "Support ticket not found." };
       const extraRefund = Math.max(0, Number(refundAdjustment || 0));
 
-      setSupportTickets((prev) =>
-        prev.map((t) =>
-          t.id === ticketId
-            ? {
-                ...t,
-                status,
-                resolutionNote,
-                refundAdjustment: extraRefund,
-              }
-            : t
-        )
-      );
-
-      if (targetTicket && extraRefund > 0 && targetTicket.rideId) {
-        setRides((prev) =>
-          prev.map((r) =>
-            r.id === targetTicket.rideId
-              ? {
-                  ...r,
-                  refundAmount: (r.refundAmount || 0) + extraRefund,
-                  depositStatus: "Refunded",
-                }
-              : r
-          )
-        );
-        pushNotification({
-          dedupeKey: `tkt-refund-${ticketId}`,
-          type: "deposit",
-          code: "NTF-05",
-          title: "Dispute Refund Processed",
-          message: `Ticket ${ticketId} (${targetTicket.rideId}): ₹${extraRefund} refund adjustment approved.`,
-          rideId: targetTicket.rideId,
+      try {
+        const data = await adminFetch(`/admin/support/${ticketId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status,
+            resolutionNote,
+            refundAdjustment: extraRefund,
+          }),
         });
-      }
+        const updated = normalizeSupportTicket(data?.ticket);
+        if (updated) {
+          setSupportTickets((prev) =>
+            prev.map((t) => (t.id === ticketId ? updated : t))
+          );
+        }
 
-      addAuditLog(
-        actorRole,
-        "SUPPORT_TICKET_UPDATED",
-        ticketId,
-        `Ticket ${status}${extraRefund > 0 ? ` with ₹${extraRefund} refund` : ""}. ${resolutionNote}`
-      );
-      return { ok: true };
+        if (targetTicket && extraRefund > 0 && targetTicket.rideId) {
+          setRides((prev) =>
+            prev.map((r) =>
+              r.id === targetTicket.rideId
+                ? {
+                    ...r,
+                    refundAmount: (r.refundAmount || 0) + extraRefund,
+                    depositStatus: "Refunded",
+                  }
+                : r
+            )
+          );
+          pushNotification({
+            dedupeKey: `tkt-refund-${ticketId}`,
+            type: "deposit",
+            code: "NTF-05",
+            title: "Dispute Refund Processed",
+            message: `Ticket ${ticketId} (${targetTicket.rideId}): ₹${extraRefund} refund adjustment approved.`,
+            rideId: targetTicket.rideId,
+          });
+        }
+
+        addAuditLog(
+          actorRole,
+          "SUPPORT_TICKET_UPDATED",
+          ticketId,
+          `Ticket ${status}${extraRefund > 0 ? ` with ₹${extraRefund} refund` : ""}. ${resolutionNote}`
+        );
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "Failed to resolve support ticket." };
+      }
     },
-    [supportTickets, pushNotification, addAuditLog]
+    [supportTickets, adminFetch, normalizeSupportTicket, pushNotification, addAuditLog]
   );
 
   const notifyEndingSoon = useCallback(

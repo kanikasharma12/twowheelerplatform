@@ -5,8 +5,14 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
+const { createRateLimiter } = require("../middleware/rateLimitMiddleware");
 
 const router = express.Router();
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: "Too many authentication attempts. Please try again in a few minutes.",
+});
 
 const createToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "7d" });
@@ -57,10 +63,10 @@ router.post("/register", async (req, res) => {
         message: "Name, email, phone, and password are required",
       });
     }
-    if (!normalizedEmail.includes("@") || password.trim().length < 4) {
+    if (!normalizedEmail.includes("@") || password.trim().length < 6) {
       return res.status(400).json({
         success: false,
-        message: "Enter a valid email and a password with at least 4 characters",
+        message: "Enter a valid email and a password with at least 6 characters",
       });
     }
 
@@ -89,12 +95,15 @@ router.post("/register", async (req, res) => {
       user: serializeUser(user),
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ success: false, message: "Email already registered" });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
 // 2. Login
-router.post("/login", async (req, res) => {
+router.post("/login", authRateLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -148,7 +157,7 @@ const findUserForOtp = async ({ phone, email }) => {
 };
 
 // 2b. Send OTP for Customer Login
-router.post("/send-otp", async (req, res) => {
+router.post("/send-otp", authRateLimiter, async (req, res) => {
   try {
     const { phone, email } = req.body || {};
     const digits = extractPhoneDigits(phone);
@@ -173,10 +182,23 @@ router.post("/send-otp", async (req, res) => {
       });
     }
 
+    if (user.otpExpiresAt && user.otpExpiresAt.getTime() > Date.now()) {
+      const lastSentAt = user.otpExpiresAt.getTime() - 10 * 60 * 1000;
+      const elapsedMs = Date.now() - lastSentAt;
+      if (elapsedMs < 60 * 1000) {
+        const waitSec = Math.max(1, Math.ceil((60 * 1000 - elapsedMs) / 1000));
+        return res.status(429).json({
+          success: false,
+          message: `Please wait ${waitSec}s before requesting another OTP.`,
+        });
+      }
+    } else {
+      user.otpAttempts = 0;
+    }
+
     const otp = String(crypto.randomInt(100000, 1000000));
     user.otpCodeHash = crypto.createHash("sha256").update(otp).digest("hex");
     user.otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
-    user.otpAttempts = 0;
     await user.save();
 
     console.log(`[MotoRide OTP] ${user.phone || user.email} -> ${otp} (valid 10m)`);
@@ -193,7 +215,7 @@ router.post("/send-otp", async (req, res) => {
 });
 
 // 2c. Verify OTP & Issue JWT Session
-router.post("/verify-otp", async (req, res) => {
+router.post("/verify-otp", authRateLimiter, async (req, res) => {
   try {
     const { phone, email, otp } = req.body || {};
     const cleanOtp = String(otp || "").trim();
@@ -265,7 +287,7 @@ router.post("/verify-otp", async (req, res) => {
 });
 
 // 2d. Forgot Password — Generate Reset Token
-router.post("/forgot-password", async (req, res) => {
+router.post("/forgot-password", authRateLimiter, async (req, res) => {
   try {
     const normalizedEmail =
       typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
@@ -309,7 +331,7 @@ router.post("/forgot-password", async (req, res) => {
 });
 
 // 2e. Reset Password — Verify Token & Update Password
-router.post("/reset-password", async (req, res) => {
+router.post("/reset-password", authRateLimiter, async (req, res) => {
   try {
     const rawToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
     const newPassword = typeof req.body?.password === "string" ? req.body.password : "";

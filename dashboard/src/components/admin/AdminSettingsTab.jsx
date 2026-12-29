@@ -191,7 +191,7 @@ function renderTabIcon(tabId) {
 }
 
 export default function AdminSettingsTab() {
-  const { staffUser, staffToken } = useAuth();
+  const { staffUser, staffToken, logoutStaff } = useAuth();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [savedSnapshot, setSavedSnapshot] = useState(() => loadCachedSettings(staffUser));
@@ -236,6 +236,10 @@ export default function AdminSettingsTab() {
           signal,
         });
         const data = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 403) {
+          logoutStaff?.();
+          return;
+        }
         if (!res.ok) {
           throw new Error(data?.message || `HTTP ${res.status}`);
         }
@@ -273,7 +277,7 @@ export default function AdminSettingsTab() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [staffToken]
+    [staffToken, logoutStaff]
   );
 
   useEffect(() => {

@@ -133,6 +133,8 @@ export function calculateBookingPricing(input, hoursArg, helmetsArg, couponArg, 
               : pct;
         }
       }
+    } else if (couponCode === "NY2027") {
+      discount = Math.min(100, subtotalBeforeCoupon);
     } else if (couponCode === "RIDE10") {
       discount = Math.round(subtotalBeforeCoupon * 0.1);
     } else if (couponCode === "FIRST50") {

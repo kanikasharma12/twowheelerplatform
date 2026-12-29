@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Razorpay = require("razorpay");
 const Booking = require("../models/Booking");
 const Payment = require("../models/Payment");
+const Coupon = require("../models/Coupon");
 const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -87,11 +88,12 @@ router.post("/verify", protect, async (req, res) => {
       [paymentId, razorpay_order_id, razorpay_payment_id, razorpay_signature].some(
         (value) => typeof value !== "string" || !value.trim()
       ) ||
+      !mongoose.Types.ObjectId.isValid(paymentId) ||
       !/^[a-f\d]{64}$/i.test(razorpay_signature)
     ) {
       return res.status(400).json({
         success: false,
-        message: "paymentId and Razorpay payment details are required",
+        message: "Valid paymentId and Razorpay payment details are required",
       });
     }
 
@@ -101,6 +103,12 @@ router.post("/verify", protect, async (req, res) => {
     }
     if (String(payment.userId) !== String(req.user._id)) {
       return res.status(403).json({ success: false, message: "Payment does not belong to this user" });
+    }
+    if (payment.status === "refunded") {
+      return res.status(409).json({
+        success: false,
+        message: "This payment has already been refunded and cannot be verified again.",
+      });
     }
     if (payment.razorpayOrderId !== razorpay_order_id) {
       return res.status(400).json({ success: false, message: "Razorpay order does not match payment" });
@@ -118,6 +126,22 @@ router.post("/verify", protect, async (req, res) => {
       !crypto.timingSafeEqual(expectedSignature, receivedSignature)
     ) {
       return res.status(400).json({ success: false, message: "Invalid payment signature" });
+    }
+
+    if (payment.status === "paid" && payment.razorpayPaymentId === razorpay_payment_id) {
+      const existingBooking = await Booking.findById(payment.bookingId);
+      return res.json({
+        success: true,
+        message: "Payment already verified",
+        payment,
+        booking: existingBooking,
+      });
+    }
+    if (payment.status === "paid") {
+      return res.status(409).json({
+        success: false,
+        message: "Payment has already been completed for this booking.",
+      });
     }
 
     const verifyWithGuard = async (session = null) => {
@@ -198,6 +222,12 @@ router.post("/verify", protect, async (req, res) => {
       payment: verifiedResult.payment,
       booking: verifiedResult.booking,
     });
+    if (verifiedResult?.booking?.couponCode) {
+      Coupon.findOneAndUpdate(
+        { code: verifiedResult.booking.couponCode },
+        { $inc: { usageCount: 1 } }
+      ).catch(() => {});
+    }
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -207,7 +237,7 @@ router.post("/verify", protect, async (req, res) => {
 router.get("/", protect, adminOnly, async (req, res) => {
   try {
     const payments = await Payment.find()
-      .populate("bookingId", "bookingCode status hub")
+      .populate("bookingId", "pickupAt dropAt status hub")
       .populate("userId", "name email phone")
       .sort({ createdAt: -1 });
     res.json({ success: true, payments });
@@ -263,21 +293,59 @@ router.post("/:id/refund", protect, adminOnly, async (req, res) => {
       });
     }
 
-    if (payment.razorpayPaymentId && refundRupees > 0) {
-      const razorpay = getRazorpayInstance();
-      await razorpay.payments.refund(payment.razorpayPaymentId, {
-        amount: Math.round(refundRupees * 100),
+    // Atomically reserve the refund amount before calling Razorpay to prevent concurrent double-refunds
+    const updatedPayment = await Payment.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        status: "paid",
+        $expr: {
+          $lte: [
+            { $add: [{ $ifNull: ["$refundedAmount", 0] }, refundRupees] },
+            "$rentalAmount",
+          ],
+        },
+      },
+      [
+        {
+          $set: {
+            refundedAmount: { $add: [{ $ifNull: ["$refundedAmount", 0] }, refundRupees] },
+            status: {
+              $cond: [
+                { $gte: [{ $add: [{ $ifNull: ["$refundedAmount", 0] }, refundRupees] }, "$rentalAmount"] },
+                "refunded",
+                "paid",
+              ],
+            },
+            ...(note ? { note: String(note).trim() } : {}),
+          },
+        },
+      ],
+      { new: true }
+    );
+
+    if (!updatedPayment) {
+      return res.status(409).json({
+        success: false,
+        message: "Refund could not be processed (concurrent refund or insufficient remaining balance).",
       });
     }
 
-    payment.refundedAmount = alreadyRefunded + refundRupees;
-    if (payment.refundedAmount >= paidRental) {
-      payment.status = "refunded";
+    if (updatedPayment.razorpayPaymentId && refundRupees > 0) {
+      try {
+        const razorpay = getRazorpayInstance();
+        await razorpay.payments.refund(updatedPayment.razorpayPaymentId, {
+          amount: Math.round(refundRupees * 100),
+        });
+      } catch (rzpErr) {
+        await Payment.findByIdAndUpdate(req.params.id, {
+          $inc: { refundedAmount: -refundRupees },
+          $set: { status: "paid" },
+        }).catch(() => {});
+        return res.status(400).json({ success: false, message: rzpErr.message });
+      }
     }
-    if (note) payment.note = note;
 
-    await payment.save();
-    res.json({ success: true, message: "Refund processed", payment });
+    res.json({ success: true, message: "Refund processed", payment: updatedPayment });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }
@@ -286,18 +354,34 @@ router.post("/:id/refund", protect, adminOnly, async (req, res) => {
 // 5. Admin: Settle Security Deposit (Late fee / Damage deduction + Balance release)
 router.patch("/:id/settle-deposit", protect, adminOnly, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid payment ID" });
+    }
     const { lateFeeDeducted = 0, damageFeeDeducted = 0, note = "" } = req.body;
+    const lateFeeNum = Number(lateFeeDeducted);
+    const damageFeeNum = Number(damageFeeDeducted);
+    if (
+      !Number.isFinite(lateFeeNum) ||
+      lateFeeNum < 0 ||
+      !Number.isFinite(damageFeeNum) ||
+      damageFeeNum < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Late fee and damage deductions must be non-negative numbers.",
+      });
+    }
     const payment = await Payment.findById(req.params.id);
     if (!payment) {
       return res.status(404).json({ success: false, message: "Payment not found" });
     }
 
     const held = Number(payment.securityDeposit.heldAmount || 0);
-    const totalDeduction = Number(lateFeeDeducted) + Number(damageFeeDeducted);
+    const totalDeduction = lateFeeNum + damageFeeNum;
     const releasedAmount = Math.max(0, held - totalDeduction);
 
-    payment.securityDeposit.lateFeeDeducted = Number(lateFeeDeducted);
-    payment.securityDeposit.damageFeeDeducted = Number(damageFeeDeducted);
+    payment.securityDeposit.lateFeeDeducted = lateFeeNum;
+    payment.securityDeposit.damageFeeDeducted = damageFeeNum;
     payment.securityDeposit.releasedAmount = releasedAmount;
     payment.securityDeposit.status = releasedAmount === held ? "settled" : "partially_released";
     if (note) payment.note = note;
@@ -312,6 +396,9 @@ router.patch("/:id/settle-deposit", protect, adminOnly, async (req, res) => {
 // 6. Admin: Manually update payment status (Pending / Paid / Failed / Refunded)
 router.patch("/:id/status", protect, adminOnly, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid payment ID" });
+    }
     const rawStatus = String(req.body?.status || "").trim().toLowerCase();
     const ALLOWED_PAYMENT_STATUSES = ["pending", "paid", "failed", "refunded"];
     if (!ALLOWED_PAYMENT_STATUSES.includes(rawStatus)) {

@@ -47,6 +47,7 @@ export default function AdminSupportTab() {
   const [newTicket, setNewTicket] = useState(EMPTY_TICKET);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
   const actorRole = staffUser?.role || "support";
 
   useEffect(() => {
@@ -87,9 +88,12 @@ export default function AdminSupportTab() {
     ? supportTickets.find((ticket) => ticket.id === selectedId) || null
     : null;
 
-  const createTicket = (event) => {
+  const createTicket = async (event) => {
     event.preventDefault();
-    const result = createSupportTicket(newTicket);
+    if (isSaving) return;
+    setIsSaving(true);
+    const result = await createSupportTicket(newTicket);
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -101,10 +105,12 @@ export default function AdminSupportTab() {
     setError("");
   };
 
-  const sendReply = (event) => {
+  const sendReply = async (event) => {
     event.preventDefault();
-    if (!selectedTicket) return;
-    const result = replySupportTicket(selectedTicket.id, reply, actorRole);
+    if (!selectedTicket || isSaving) return;
+    setIsSaving(true);
+    const result = await replySupportTicket(selectedTicket.id, reply, actorRole);
+    setIsSaving(false);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -114,25 +120,28 @@ export default function AdminSupportTab() {
     setMessage("Reply added to the ticket thread.");
   };
 
-  const changeStatus = (status) => {
-    if (!selectedTicket) return;
+  const changeStatus = async (status) => {
+    if (!selectedTicket || isSaving) return;
+    setIsSaving(true);
     if (status === "Resolved") {
-      const result = resolveSupportTicket(
+      const result = await resolveSupportTicket(
         selectedTicket.id,
         { status, resolutionNote: resolutionNote || "Resolved by support", refundAdjustment: 0 },
         actorRole
       );
+      setIsSaving(false);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setResolutionNote("");
     } else {
-      const result = updateSupportTicket(
+      const result = await updateSupportTicket(
         selectedTicket.id,
         { status, priority: selectedTicket.priority || "Normal" },
         actorRole
       );
+      setIsSaving(false);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -142,13 +151,15 @@ export default function AdminSupportTab() {
     setMessage(`Ticket ${selectedTicket.id} marked ${status}.`);
   };
 
-  const changePriority = (priority) => {
-    if (!selectedTicket) return;
-    const result = updateSupportTicket(
+  const changePriority = async (priority) => {
+    if (!selectedTicket || isSaving) return;
+    setIsSaving(true);
+    const result = await updateSupportTicket(
       selectedTicket.id,
       { status: selectedTicket.status, priority },
       actorRole
     );
+    setIsSaving(false);
     if (!result.ok) setError(result.error);
     else setError("");
   };
@@ -395,6 +406,7 @@ export default function AdminSupportTab() {
                   <span>Status</span>
                   <select
                     value={selectedTicket.status}
+                    disabled={isSaving}
                     onChange={(event) => changeStatus(event.target.value)}
                   >
                     {["Open", "In Progress", "Resolved"].map((item) => (
@@ -406,6 +418,7 @@ export default function AdminSupportTab() {
                   <span>Priority</span>
                   <select
                     value={selectedTicket.priority || "Normal"}
+                    disabled={isSaving}
                     onChange={(event) => changePriority(event.target.value)}
                   >
                     {["Low", "Normal", "High"].map((item) => (
@@ -413,6 +426,18 @@ export default function AdminSupportTab() {
                     ))}
                   </select>
                 </label>
+                {selectedTicket.status !== "Resolved" && (
+                  <label className="mra-field mra-field-wide">
+                    <span>Resolution note (used when marking Resolved)</span>
+                    <input
+                      type="text"
+                      value={resolutionNote}
+                      disabled={isSaving}
+                      onChange={(event) => setResolutionNote(event.target.value)}
+                      placeholder="Enter resolution summary before setting status to Resolved"
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="mra-ticket-thread" aria-label="Ticket message thread">
@@ -451,8 +476,8 @@ export default function AdminSupportTab() {
                 Close
               </button>
               {selectedTicket.status !== "Resolved" && (
-                <button type="submit" form="support-reply-form" className="mr-adm-btn-primary">
-                  Send Reply
+                <button type="submit" form="support-reply-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                  {isSaving ? "Sending..." : "Send Reply"}
                 </button>
               )}
             </div>
@@ -532,8 +557,8 @@ export default function AdminSupportTab() {
               <button type="button" className="mr-adm-btn-secondary" onClick={() => setCreateModalOpen(false)}>
                 Cancel
               </button>
-              <button type="submit" form="create-ticket-modal-form" className="mr-adm-btn-primary">
-                Create Ticket
+              <button type="submit" form="create-ticket-modal-form" className="mr-adm-btn-primary" disabled={isSaving}>
+                {isSaving ? "Creating..." : "Create Ticket"}
               </button>
             </div>
           </div>

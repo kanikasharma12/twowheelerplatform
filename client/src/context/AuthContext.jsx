@@ -146,7 +146,8 @@ function loadSavedAdminSession() {
     const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
     if (!raw) return { token: "", user: null };
     const parsed = JSON.parse(raw);
-    if (!parsed?.token || parsed?.user?.role !== "admin") {
+    if (!parsed?.token || !isJwtValid(parsed.token) || parsed?.user?.role !== "admin") {
+      localStorage.removeItem(ADMIN_STORAGE_KEY);
       return { token: "", user: null };
     }
     return { token: parsed.token, user: parsed.user };

@@ -1,5 +1,6 @@
 const express = require("express");
 const Coupon = require("../models/Coupon");
+const { validateAndComputeCouponDiscount } = require("../utils/pricing");
 
 const router = express.Router();
 
@@ -19,9 +20,7 @@ function isCouponWithinDates(coupon, today = getTodayStr()) {
 
 router.get("/active", async (req, res) => {
   try {
-    if (typeof Coupon.ensureSeeded === "function") {
-      await Coupon.ensureSeeded();
-    }
+    await Coupon.ensureDefaultCoupons();
     const today = getTodayStr();
     const allActive = await Coupon.find({ active: true }).sort({ createdAt: -1 }).lean();
     const coupons = allActive.filter((c) => isCouponWithinDates(c, today).ok);
@@ -33,9 +32,7 @@ router.get("/active", async (req, res) => {
 
 router.post("/validate", async (req, res) => {
   try {
-    if (typeof Coupon.ensureSeeded === "function") {
-      await Coupon.ensureSeeded();
-    }
+    await Coupon.ensureDefaultCoupons();
     const cleanCode = String(req.body?.code || "").trim().toUpperCase();
     const bookingAmount = Math.max(0, Number(req.body?.bookingAmount || 0));
 
@@ -51,36 +48,15 @@ router.post("/validate", async (req, res) => {
       return res.status(400).json({ success: false, message: `Coupon "${cleanCode}" is currently paused.` });
     }
 
-    const dateCheck = isCouponWithinDates(coupon);
-    if (!dateCheck.ok) {
-      return res.status(400).json({ success: false, message: dateCheck.reason });
-    }
-
-    const minVal = Number(coupon.minBookingValue || 0);
-    if (bookingAmount > 0 && bookingAmount < minVal) {
-      return res.status(400).json({
-        success: false,
-        message: `Minimum booking amount of ₹${minVal} required for "${cleanCode}".`,
-      });
-    }
-
-    let discountAmount = 0;
-    if (coupon.discountType === "flat") {
-      discountAmount = Number(coupon.value || 0);
-    } else {
-      discountAmount = Math.round((bookingAmount * Number(coupon.value || 0)) / 100);
-      if (coupon.maxDiscount != null && Number(coupon.maxDiscount) > 0) {
-        discountAmount = Math.min(discountAmount, Number(coupon.maxDiscount));
-      }
-    }
-    if (bookingAmount > 0) {
-      discountAmount = Math.min(discountAmount, bookingAmount);
+    const check = validateAndComputeCouponDiscount(coupon, bookingAmount);
+    if (!check.valid) {
+      return res.status(400).json({ success: false, message: check.message });
     }
 
     return res.json({
       success: true,
       coupon,
-      discountAmount,
+      discountAmount: check.discount,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

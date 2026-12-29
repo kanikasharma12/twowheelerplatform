@@ -35,14 +35,35 @@ function AdminAppRoutes() {
           path="/login"
           element={isStaffLoggedIn ? <Navigate to="/" replace /> : <AdminLoginPage />}
         />
-        <Route
-          path="/*"
-          element={
-            <StaffRoute>
-              <AdminDashboardPage />
-            </StaffRoute>
-          }
-        />
+        {[
+          "/",
+          "/dashboard",
+          "/overview",
+          "/users",
+          "/kyc",
+          "/vehicles",
+          "/vehicle-management",
+          "/pricing",
+          "/bookings",
+          "/fleet",
+          "/payments",
+          "/coupons",
+          "/reports",
+          "/support",
+          "/audit-logs",
+          "/settings",
+        ].map((tabPath) => (
+          <Route
+            key={tabPath}
+            path={tabPath}
+            element={
+              <StaffRoute>
+                <AdminDashboardPage />
+              </StaffRoute>
+            }
+          />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );

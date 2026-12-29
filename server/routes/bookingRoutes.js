@@ -145,6 +145,7 @@ router.post("/", protect, async (req, res) => {
             rentalAmount: cleanRental,
             securityDepositAmount: cleanDeposit,
             totalAmount,
+            couponCode: cleanCouponCode,
             status: "pending_payment",
           },
         ],
@@ -227,10 +228,6 @@ router.post("/", protect, async (req, res) => {
       }
     } finally {
       await session.endSession();
-    }
-
-    if (matchedCoupon?._id) {
-      await Coupon.findByIdAndUpdate(matchedCoupon._id, { $inc: { usageCount: 1 } }).catch(() => {});
     }
 
     res.status(201).json({
@@ -366,6 +363,20 @@ router.patch("/:id/extend", protect, async (req, res) => {
       });
     }
 
+    const overlappingExtension = await Booking.findOne({
+      _id: { $ne: booking._id },
+      vehicle: booking.vehicle?._id || booking.vehicle,
+      status: { $in: ["confirmed", "active"] },
+      pickupAt: { $lt: requestedDropAt },
+      dropAt: { $gt: currentDrop },
+    }).select("_id");
+    if (overlappingExtension) {
+      return res.status(409).json({
+        success: false,
+        message: "Cannot extend ride: this vehicle is already booked for the requested extension slot.",
+      });
+    }
+
     const extraHours = Math.max(
       1,
       Math.ceil((requestedDropAt.getTime() - currentDrop.getTime()) / (1000 * 60 * 60))
@@ -456,8 +467,36 @@ router.patch("/:id/cancel", protect, async (req, res) => {
     const payment = await Payment.findOne({ bookingId: booking._id });
     if (payment) {
       if (payment.status === "paid") {
-        payment.status = "refunded";
-        payment.refundedAmount = Number(payment.rentalAmount || 0);
+        const rentalToRefund = Math.max(0, Number(payment.rentalAmount || 0) - Number(payment.refundedAmount || 0));
+        let razorpayRefunded = false;
+        if (
+          payment.razorpayPaymentId &&
+          rentalToRefund > 0 &&
+          process.env.RAZORPAY_KEY_ID &&
+          process.env.RAZORPAY_KEY_SECRET
+        ) {
+          try {
+            const Razorpay = require("razorpay");
+            const razorpay = new Razorpay({
+              key_id: process.env.RAZORPAY_KEY_ID,
+              key_secret: process.env.RAZORPAY_KEY_SECRET,
+            });
+            await razorpay.payments.refund(payment.razorpayPaymentId, {
+              amount: Math.round(rentalToRefund * 100),
+            });
+            razorpayRefunded = true;
+          } catch {
+            razorpayRefunded = false;
+          }
+        }
+        if (razorpayRefunded) {
+          payment.status = "refunded";
+          payment.refundedAmount = Number(payment.rentalAmount || 0);
+          payment.note = "Refunded automatically on customer cancellation.";
+        } else {
+          // Keep status as "paid" so Admin can process/verify the refund via POST /api/payments/:id/refund
+          payment.note = "Cancellation refund pending admin review.";
+        }
         if (payment.securityDeposit) {
           payment.securityDeposit.releasedAmount = Number(payment.securityDeposit.heldAmount || 0);
           payment.securityDeposit.status = "settled";

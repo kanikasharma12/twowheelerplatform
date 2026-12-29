@@ -4,7 +4,7 @@
  */
 
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { API_ROOT } from "../utils/apiBase";
 import { handleVehicleImageError } from "../utils/imageFallback";
@@ -39,7 +39,7 @@ const postAuthRequest = async (endpoint, payload) => {
 };
 
 export default function CustomerLoginPage() {
-  const { saveBackendSession, sessionExpiredMessage, clearSessionExpiredMessage } = useAuth();
+  const { isCustomerLoggedIn, saveBackendSession, sessionExpiredMessage, clearSessionExpiredMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -296,8 +296,8 @@ export default function CustomerLoginPage() {
       setError("Please enter a valid email address.");
       return;
     }
-    if (registrationPassword.trim().length < 4) {
-      setError("Please enter a password with at least 4 characters.");
+    if (registrationPassword.trim().length < 6) {
+      setError("Please enter a password with at least 6 characters.");
       return;
     }
     setError("");
@@ -311,6 +311,7 @@ export default function CustomerLoginPage() {
         emergencyContactName: emergencyContactName.trim(),
         emergencyContactPhone: emergencyContactPhone.trim(),
       });
+      clearSessionExpiredMessage?.();
       saveBackendSession(data);
       navigate(intendedTarget ? redirectPath : "/account", {
         replace: true,
@@ -326,6 +327,10 @@ export default function CustomerLoginPage() {
       setIsSubmitting(false);
     }
   };
+
+  if (isCustomerLoggedIn) {
+    return <Navigate to={redirectPath} state={redirectState} replace />;
+  }
 
   return (
     <section className="mr-auth-section">

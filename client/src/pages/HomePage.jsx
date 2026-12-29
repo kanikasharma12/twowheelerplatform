@@ -383,6 +383,7 @@ export default function HomePage() {
     const params = new URLSearchParams();
     if (resolvedPlace?.label) params.set("loc", resolvedPlace.label);
     if (chosenHub?.id) params.set("hub", chosenHub.id);
+    if (pickupDate) params.set("date", pickupDate);
     if (resolvedPlace?.lat != null && resolvedPlace?.lng != null) {
       params.set("lat", String(resolvedPlace.lat));
       params.set("lng", String(resolvedPlace.lng));
@@ -680,7 +681,11 @@ export default function HomePage() {
                           </svg>
                         )}
                       </button>
-                      <Link to={offer.to} className="mr-offer-cta">
+                      <Link
+                        to={offer.to}
+                        className="mr-offer-cta"
+                        onClick={() => booking.setCouponCode?.(offer.code)}
+                      >
                         <span>View Deal</span>
                         <span className="mr-offer-cta-arrow" aria-hidden="true">→</span>
                       </Link>

@@ -13,6 +13,7 @@ const couponRoutes = require("./routes/couponRoutes");
 const contactRoutes = require("./routes/contactRoutes");
 const { seedVehiclesIfEmpty } = require("./seedVehicles");
 const { ensureAdminExists } = require("./seedAdmin");
+const Settings = require("./models/Settings");
 
 const app = express();
 
@@ -66,6 +67,27 @@ app.get("/", (req, res) => {
 app.get("/api/health", (req, res) => {
   res.json({ success: true, status: "ok" });
 });
+app.get("/api/settings/public", async (req, res) => {
+  try {
+    const doc = await Settings.findOne({ key: "platform" }).lean();
+    res.json({
+      success: true,
+      settings: {
+        brandName: doc?.brandName || "MotoRide",
+        tagline: doc?.tagline || "Two-Wheeler Rentals Across India",
+        supportPhone: doc?.supportPhone || "+91 98765 43210",
+        supportEmail: doc?.supportEmail || "ops-support@motoride.in",
+        operatingHours: doc?.operatingHours || "06:00 AM – 11:00 PM IST",
+        hubAddress: doc?.hubAddress || "SCO 123, Green Park, Mohali",
+        primaryHubCity: doc?.primaryHubCity || "Chandigarh",
+        maintenanceNotice: doc?.maintenanceNotice || "",
+        requireKycBeforeRide: doc?.requireKycBeforeRide ?? true,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
 app.use("/api/auth", authRoutes);
 app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/admin", adminUserRoutes);
@@ -74,6 +96,10 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/contact", contactRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: "Route not found" });
+});
 
 app.use((err, req, res, next) => {
   if (!err) return next();

@@ -133,6 +133,7 @@ export default function AdminReportsTab() {
         vehicle: vehicle.name,
         hub: vehicle.hubName,
         status: vehicle.retired ? "Retired" : vehicle.maintenance ? "Maintenance" : vehicle.available ? "Available" : "Unavailable",
+        id: vehicle.id || vehicle.name,
         bookings: bookings.length,
         bookedHours,
         utilisation: Math.min(100, Math.round((bookedHours / capacityHours) * 100)),
@@ -540,7 +541,7 @@ export default function AdminReportsTab() {
                 <tbody>
                   {pagedFleetRows.length ? (
                     pagedFleetRows.map((row) => (
-                      <tr key={row.vehicle}>
+                      <tr key={row.id || row.vehicle}>
                         <td>
                           {row.vehicle}
                           <div className="mra-payment-sub">{row.hub}</div>

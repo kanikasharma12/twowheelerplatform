@@ -131,6 +131,11 @@ export default function BookingCheckoutPage() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const startSlotHoldRef = booking.startSlotHold;
+  useEffect(() => {
+    startSlotHoldRef?.();
+  }, [startSlotHoldRef]);
+
   useEffect(() => {
     if (isMongoObjectId(vehicle?._id)) {
       writeCheckoutDraft({
@@ -586,6 +591,7 @@ export default function BookingCheckoutPage() {
           <CouponBox
             couponCode={couponCode}
             setCouponCode={(code) => booking.setCouponCode?.(code)}
+            bookingAmount={(summary?.baseRental || 0) + (summary?.helmetFare || 0)}
           />
         </div>
 

@@ -80,13 +80,13 @@ export default function SlotDurationPicker({
             color: "#334155",
           }}
         >
-          <span>Custom Hours (1 - 72)</span>
+          <span>Custom Hours (1 - 720)</span>
           <input
             type="number"
             min="1"
-            max="72"
+            max="720"
             value={durationHours}
-            onChange={(e) => handleHoursChange(Math.max(1, Math.min(72, Number(e.target.value) || 1)))}
+            onChange={(e) => handleHoursChange(Math.max(1, Math.min(720, Number(e.target.value) || 1)))}
             style={{
               width: "80px",
               padding: "0.4rem 0.5rem",

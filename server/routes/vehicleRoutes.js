@@ -6,23 +6,53 @@ const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+const ALLOWED_VEHICLE_FIELDS = [
+  "name",
+  "brand",
+  "registrationNumber",
+  "category",
+  "fuelType",
+  "transmission",
+  "hub",
+  "pricing",
+  "kmLimitPerDay",
+  "gracePeriodMinutes",
+  "includedPerks",
+  "images",
+  "documents",
+  "status",
+  "maintenanceNotes",
+  "fuelPolicy",
+];
+
+function pickVehiclePayload(body = {}) {
+  const payload = {};
+  for (const key of ALLOWED_VEHICLE_FIELDS) {
+    if (body[key] !== undefined) {
+      payload[key] = body[key];
+    }
+  }
+  return payload;
+}
+
 // Public: Get active/non-retired vehicles (with optional filters)
 router.get("/", async (req, res) => {
   try {
     const { category, hub, status } = req.query;
     const filter = {};
 
-    if (status) {
-      filter.status = status;
+    const cleanStatus = typeof status === "string" ? status.trim().toLowerCase() : "";
+    if (cleanStatus && cleanStatus !== "retired") {
+      filter.status = cleanStatus;
     } else {
       filter.status = { $ne: "retired" };
     }
 
-    if (category && category !== "All") {
-      filter.category = category;
+    if (typeof category === "string" && category.trim() && category !== "All") {
+      filter.category = category.trim();
     }
-    if (hub && hub !== "All") {
-      filter.hub = hub;
+    if (typeof hub === "string" && hub.trim() && hub !== "All") {
+      filter.hub = hub.trim();
     }
 
     const vehicles = await Vehicle.find(filter).sort({ createdAt: -1 });
@@ -65,7 +95,7 @@ router.get("/:id", async (req, res) => {
 // Admin: Add new vehicle
 router.post("/", protect, adminOnly, async (req, res) => {
   try {
-    const vehicle = await Vehicle.create(req.body);
+    const vehicle = await Vehicle.create(pickVehiclePayload(req.body));
     res.status(201).json({ success: true, message: "Vehicle added", vehicle });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -75,10 +105,17 @@ router.post("/", protect, adminOnly, async (req, res) => {
 // Admin: Update vehicle details, status, documents, or pricing
 router.put("/:id", protect, adminOnly, async (req, res) => {
   try {
-    const vehicle = await Vehicle.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid vehicle ID" });
+    }
+    const vehicle = await Vehicle.findByIdAndUpdate(
+      req.params.id,
+      pickVehiclePayload(req.body),
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
     if (!vehicle) {
       return res.status(404).json({ success: false, message: "Vehicle not found" });
     }
@@ -91,6 +128,9 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
 // Admin: Retire vehicle (soft retire instead of deleting history)
 router.patch("/:id/retire", protect, adminOnly, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid vehicle ID" });
+    }
     const vehicle = await Vehicle.findByIdAndUpdate(
       req.params.id,
       { status: "retired" },

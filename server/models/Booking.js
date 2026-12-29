@@ -40,6 +40,12 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    couponCode: {
+      type: String,
+      default: "",
+      trim: true,
+      uppercase: true,
+    },
     status: {
       type: String,
       enum: ["pending_payment", "confirmed", "active", "completed", "cancelled"],
@@ -71,6 +77,21 @@ const bookingSchema = new mongoose.Schema(
       },
       amount: { type: Number, default: 0 },
       updatedAt: { type: Date },
+    },
+    handoverInspection: {
+      condition: { type: String, default: "" },
+      notes: { type: String, default: "" },
+      completedAt: { type: Date },
+    },
+    returnInspection: {
+      condition: { type: String, default: "" },
+      notes: { type: String, default: "" },
+      completedAt: { type: Date },
+    },
+    adminNote: {
+      type: String,
+      default: "",
+      trim: true,
     },
   },
   { timestamps: true }

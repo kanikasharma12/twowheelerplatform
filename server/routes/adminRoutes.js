@@ -214,10 +214,29 @@ router.patch("/bookings/:id/extension", protect, adminOnly, async (req, res) => 
     booking.extensionRequest.reviewedAt = new Date();
 
     if (action === "approved" && booking.extensionRequest.requestedDropAt) {
+      const overlapping = await Booking.findOne({
+        _id: { $ne: booking._id },
+        vehicle: booking.vehicle?._id || booking.vehicle,
+        status: { $in: ["confirmed", "active"] },
+        pickupAt: { $lt: booking.extensionRequest.requestedDropAt },
+        dropAt: { $gt: booking.dropAt },
+      }).select("_id");
+      if (overlapping) {
+        return res.status(409).json({
+          success: false,
+          message: "Cannot approve extension: vehicle has an overlapping confirmed/active booking.",
+        });
+      }
       booking.dropAt = booking.extensionRequest.requestedDropAt;
       const extraCost = Number(booking.extensionRequest.extraCost || 0);
       booking.rentalAmount = Number(booking.rentalAmount || 0) + extraCost;
       booking.totalAmount = Number(booking.totalAmount || 0) + extraCost;
+      if (extraCost > 0) {
+        await Payment.findOneAndUpdate(
+          { bookingId: booking._id },
+          { $inc: { rentalAmount: extraCost } }
+        );
+      }
     }
 
     await booking.save();
@@ -262,13 +281,19 @@ router.patch("/bookings/:id/deposit-refund", protect, adminOnly, async (req, res
       return res.status(404).json({ success: false, message: "Booking not found" });
     }
 
-    const refundAmount = Number(
-      req.body?.amount !== undefined ? req.body.amount : booking.securityDepositAmount || 0
-    );
+    const maxDeposit = Math.max(0, Number(booking.securityDepositAmount || 0));
+    const rawAmount =
+      req.body?.amount !== undefined ? Number(req.body.amount) : maxDeposit;
+    if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > maxDeposit) {
+      return res.status(400).json({
+        success: false,
+        message: `Deposit refund amount must be between ₹0 and ₹${maxDeposit}.`,
+      });
+    }
 
     booking.depositRefund = {
       status,
-      amount: Number.isFinite(refundAmount) && refundAmount >= 0 ? refundAmount : 0,
+      amount: rawAmount,
       updatedAt: new Date(),
     };
     await booking.save();
@@ -654,7 +679,12 @@ router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
       }
     }
     if (typeof hub === "string" && hub.trim()) booking.hub = hub.trim();
-    if (vehicleId && mongoose.Types.ObjectId.isValid(vehicleId)) booking.vehicle = vehicleId;
+    if (vehicleId !== undefined && vehicleId !== null && vehicleId !== "") {
+      if (!mongoose.Types.ObjectId.isValid(vehicleId)) {
+        return res.status(400).json({ success: false, message: "Invalid vehicle ID." });
+      }
+      booking.vehicle = vehicleId;
+    }
     if (pickupAt) {
       const p = new Date(pickupAt);
       if (!Number.isNaN(p.getTime())) booking.pickupAt = p;
@@ -663,8 +693,29 @@ router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
       const d = new Date(dropAt);
       if (!Number.isNaN(d.getTime())) booking.dropAt = d;
     }
+    if (booking.dropAt <= booking.pickupAt) {
+      return res.status(400).json({
+        success: false,
+        message: "Drop-off time must be after pickup time.",
+      });
+    }
     if (status && ["pending_payment", "confirmed", "active", "completed", "cancelled"].includes(status)) {
       booking.status = status;
+    }
+    if (["confirmed", "active"].includes(booking.status)) {
+      const overlapping = await Booking.findOne({
+        _id: { $ne: booking._id },
+        vehicle: booking.vehicle,
+        status: { $in: ["confirmed", "active"] },
+        pickupAt: { $lt: booking.dropAt },
+        dropAt: { $gt: booking.pickupAt },
+      }).select("_id");
+      if (overlapping) {
+        return res.status(409).json({
+          success: false,
+          message: "Selected vehicle already has an overlapping confirmed/active booking for this slot.",
+        });
+      }
     }
     if (adjustmentAmount !== undefined && Number.isFinite(Number(adjustmentAmount))) {
       booking.rentalAmount = Math.max(0, Number(booking.rentalAmount || 0) + Number(adjustmentAmount));
@@ -812,8 +863,13 @@ router.patch("/support/:id", protect, adminOnly, async (req, res) => {
     if (typeof req.body?.resolutionNote === "string") {
       updates.resolutionNote = req.body.resolutionNote.trim();
     }
-    if (Number.isFinite(Number(req.body?.refundAdjustment))) {
-      updates.refundAdjustment = Number(req.body.refundAdjustment);
+    if (
+      req.body?.refundAdjustment !== undefined &&
+      req.body?.refundAdjustment !== null &&
+      req.body?.refundAdjustment !== "" &&
+      Number.isFinite(Number(req.body.refundAdjustment))
+    ) {
+      updates.refundAdjustment = Math.max(0, Number(req.body.refundAdjustment));
     }
     const ticket = await SupportTicket.findByIdAndUpdate(
       req.params.id,
@@ -846,7 +902,7 @@ router.post("/audit-logs", protect, adminOnly, async (req, res) => {
       return res.status(400).json({ success: false, message: "Action is required." });
     }
     const log = await AuditLog.create({
-      actorRole: String(req.body?.actorRole || req.user?.role || "admin").trim(),
+      actorRole: String(req.user?.role || "admin").trim(),
       action,
       targetId: String(req.body?.targetId || "").trim(),
       details: String(req.body?.details || "").trim(),

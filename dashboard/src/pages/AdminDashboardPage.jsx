@@ -284,7 +284,7 @@ export default function AdminDashboardPage() {
 
   const activeRole = staffUser?.role || "";
   const isAdmin = activeRole === "admin";
-  const isAllowedRole = ["admin", "fleet", "support"].includes(activeRole);
+  const isAllowedRole = isAdmin;
   const todayLabel = new Date().toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",

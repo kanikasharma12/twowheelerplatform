@@ -114,6 +114,7 @@ function AppShell() {
               </AdminRoute>
             }
           />
+          <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
 
           {/* Protected Customer Pages */}
           <Route

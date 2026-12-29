@@ -43,11 +43,13 @@ export default function VehicleDetailPage() {
   const pickupTime = booking.pickupTime || "10:00";
 
   const vehicle =
-    isMongoObjectId(id) && Array.isArray(booking.vehicles)
+    Array.isArray(booking.vehicles)
       ? booking.vehicles.find(
-          (item) => isMongoObjectId(item?._id) && String(item._id) === String(id)
-        ) || null
-      : null;
+          (item) =>
+            String(item?._id || "") === String(id || "") ||
+            String(item?.id || "") === String(id || "")
+        ) || location.state?.vehicle || null
+      : location.state?.vehicle || null;
 
   const selectedHub = hubs.find(
     (hub) => hub.id === vehicle?.hubId || hub.name === vehicle?.hubName
@@ -496,6 +498,9 @@ export default function VehicleDetailPage() {
                         {s.hours} {s.hours === 1 ? "Hour" : "Hours"}
                       </option>
                     ))}
+                    <option value={72}>72 Hours (3 Days)</option>
+                    <option value={168}>168 Hours (7 Days)</option>
+                    <option value={720}>720 Hours (30 Days)</option>
                   </select>
                 </label>
               </div>
@@ -518,6 +523,18 @@ export default function VehicleDetailPage() {
                 <span>Rental ({durationHours}h)</span>
                 <span>₹{summary?.baseRental ?? 0}</span>
               </div>
+              {(summary?.helmetFare ?? 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>Helmet Add-on ({helmetCount}x)</span>
+                  <span>₹{summary.helmetFare}</span>
+                </div>
+              )}
+              {(summary?.discount ?? 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#15803d", fontWeight: 600 }}>
+                  <span>Coupon Discount ({couponCode})</span>
+                  <span>-₹{summary.discount}</span>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span>Convenience + GST (18%)</span>
                 <span>₹{(summary?.convenienceFee ?? 29) + (summary?.gstAmount ?? 0)}</span>

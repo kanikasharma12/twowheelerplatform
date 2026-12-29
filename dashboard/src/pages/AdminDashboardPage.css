@@ -3367,7 +3367,12 @@
 }
 
 @media (max-width: 760px) {
-  .mra-audit-clear-btn {
+  .mra-support-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mra-audit-clear-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -3603,11 +3608,6 @@
   .mr-adm-table--support th:nth-child(5),
   .mr-adm-table--support td:nth-child(5) {
     width: 12%;
-  }
-}
-
-.mra-support-layout {
-    grid-template-columns: 1fr;
   }
 }
 

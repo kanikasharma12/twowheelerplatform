@@ -107,7 +107,6 @@ function loadSavedStaffSession(saved) {
   const token =
     sessionStorage.getItem(STAFF_TOKEN_KEY) ||
     localStorage.getItem(STAFF_TOKEN_KEY) ||
-    saved?.staffSession?.token ||
     "";
   const staff = saved?.staffSession?.staff || null;
   if (!token || staff?.role !== "admin") {
@@ -192,9 +191,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     try {
+      const safeStaffSession = {
+        isAuthenticated: staffSession.isAuthenticated,
+        staff: staffSession.staff,
+        token: "",
+      };
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ users, customerSession, staffSession })
+        JSON.stringify({ users, customerSession, staffSession: safeStaffSession })
       );
     } catch {
       // Ignore storage quota issues in restricted browsers
@@ -402,6 +406,10 @@ export function AuthProvider({ children }) {
       }
 
       const data = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403) {
+        logoutStaff();
+        return { ok: false, error: data?.message || "Admin session expired. Please sign in again." };
+      }
       if (!response.ok) {
         throw new Error(data?.message || `Failed to update user (HTTP ${response.status})`);
       }

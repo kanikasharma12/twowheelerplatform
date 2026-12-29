@@ -24,21 +24,21 @@ const PRICING_PLANS = [
   },
   {
     name: "Weekly Plan",
-    subtitle: "Best value for regular riders",
-    price: "₹1,899",
+    subtitle: "Starting estimate for regular riders",
+    price: "From ₹1,899",
     unit: "/week",
     popular: true,
     hoursPreset: 168,
-    features: ["Free Helmet", "24/7 Priority Support", "Unlimited Kilometres"],
+    features: ["Free Helmet", "24/7 Priority Support", "Final rate varies by vehicle model"],
   },
   {
     name: "Monthly Plan",
-    subtitle: "For long-term two-wheeler explorers",
-    price: "₹3,499",
+    subtitle: "Starting estimate for long-term explorers",
+    price: "From ₹3,499",
     unit: "/month",
     popular: false,
     hoursPreset: 720,
-    features: ["Free Helmet", "24/7 Priority Support", "Maintenance Included"],
+    features: ["Free Helmet", "24/7 Priority Support", "Final rate varies by vehicle model"],
   },
 ];
 
