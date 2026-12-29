@@ -267,6 +267,7 @@ function normalizeBackendVehicle(vehicle) {
 }
 
 function normalizeBackendBooking(booking) {
+  const id = String(booking._id || "");
   const pickup = booking.pickupAt ? new Date(booking.pickupAt) : null;
   const drop = booking.dropAt ? new Date(booking.dropAt) : null;
   const durationHours =
@@ -302,8 +303,8 @@ function normalizeBackendBooking(booking) {
   const dueAmount = Math.max(0, bookingTotal - paidAmount);
 
   return {
-    id: String(booking._id),
-    _id: String(booking._id),
+    id,
+    _id: id,
     vehicle: normalizeBackendVehicle(booking.vehicle) || { id: "", name: "Vehicle", hubName },
     hubId: matchingHub?.id || HUB_LOCATIONS[0].id,
     hubName,
