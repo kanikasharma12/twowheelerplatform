@@ -26,21 +26,42 @@ function getShortEventTag(log) {
   return String(log?.actorRole || "OPS").toUpperCase();
 }
 
-export default function AdminOverviewTab({ onNavigateTab }) {
+function isWithinDateWindow(ride, dateWindow) {
+  if (!dateWindow || dateWindow === "all") return true;
+  const rawDate = ride?.pickupDate || ride?.createdAt;
+  if (!rawDate) return false;
+  const parsed = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate)) ? `${rawDate}T00:00:00` : rawDate
+  );
+  if (Number.isNaN(parsed.getTime())) return false;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (dateWindow === "today") {
+    const endOfToday = new Date(startOfToday.getTime() + 86400000);
+    return parsed >= startOfToday && parsed < endOfToday;
+  }
+  const days = dateWindow === "7d" ? 7 : 30;
+  const cutoff = new Date(startOfToday.getTime() - (days - 1) * 86400000);
+  return parsed >= cutoff;
+}
+
+export default function AdminOverviewTab({ dateWindow = "all", onNavigateTab }) {
   const { users } = useAuth();
   const { vehicles, rides, auditLogs, supportTickets } = useBooking();
+
+  const scopedRides = rides.filter((r) => isWithinDateWindow(r, dateWindow));
 
   const activeFleet = vehicles.filter((v) => !v.retired);
   const availableCount = activeFleet.filter((v) => v.available && !v.maintenance).length;
   const maintenanceCount = activeFleet.filter((v) => v.maintenance).length;
 
-  const overdueCount = rides.filter((r) => r.status === "Overdue").length;
-  const inTransitCount = rides.filter((r) => r.status === "Active").length;
+  const overdueCount = scopedRides.filter((r) => r.status === "Overdue").length;
+  const inTransitCount = scopedRides.filter((r) => r.status === "Active").length;
   const activeRentalsCount = overdueCount + inTransitCount;
-  const confirmedCount = rides.filter((r) => r.status === "Confirmed").length;
-  const completedCount = rides.filter((r) => r.status === "Completed").length;
+  const confirmedCount = scopedRides.filter((r) => r.status === "Confirmed").length;
+  const completedCount = scopedRides.filter((r) => r.status === "Completed").length;
 
-  const paidRides = rides.filter(
+  const paidRides = scopedRides.filter(
     (r) =>
       r.status !== "Cancelled" &&
       r.status !== "Pending Payment" &&
@@ -180,7 +201,7 @@ export default function AdminOverviewTab({ onNavigateTab }) {
             </span>
           </div>
           <div className="mr-adm-kpi-val-row">
-            <strong className="mr-adm-kpi-value">{rides.length}</strong>
+            <strong className="mr-adm-kpi-value">{scopedRides.length}</strong>
           </div>
           <div className="mr-adm-kpi-sub">
             {completedCount} completed • {confirmedCount} upcoming

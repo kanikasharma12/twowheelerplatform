@@ -3,6 +3,7 @@
  * 4 contact info cards on the left, Inquiry form on the right, and bottom "Find Us Here" map card.
  */
 import { useState } from "react";
+import { API_ROOT } from "../utils/apiBase";
 
 const CONTACT_ITEMS = [
   {
@@ -61,9 +62,11 @@ export default function ContactPage() {
     message: "",
   });
   const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!form.name.trim() || !form.email.trim() || !form.email.includes("@") || !form.message.trim()) {
       setStatusMsg({
         type: "error",
@@ -71,11 +74,40 @@ export default function ContactPage() {
       });
       return;
     }
-    setStatusMsg({
-      type: "success",
-      text: "Thank you! Your message has been sent — our MotoRide support team will reply shortly.",
-    });
-    setForm({ name: "", email: "", phone: "", inquiryType: "Rentals", message: "" });
+
+    setIsSubmitting(true);
+    setStatusMsg({ type: "", text: "" });
+    try {
+      const response = await fetch(`${API_ROOT}/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          inquiryType: form.inquiryType,
+          message: form.message.trim(),
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to send message (HTTP ${response.status}).`);
+      }
+      setStatusMsg({
+        type: "success",
+        text:
+          data?.message ||
+          "Thank you! Your message has been sent — our MotoRide support team will reply shortly.",
+      });
+      setForm({ name: "", email: "", phone: "", inquiryType: "Rentals", message: "" });
+    } catch (err) {
+      setStatusMsg({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not send message right now.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -187,8 +219,8 @@ export default function ContactPage() {
             />
           </label>
 
-          <button type="submit" className="mr-contact-submit">
-            Send Message
+          <button type="submit" className="mr-contact-submit" disabled={isSubmitting}>
+            {isSubmitting ? "Sending..." : "Send Message"}
           </button>
 
           {statusMsg.text && (

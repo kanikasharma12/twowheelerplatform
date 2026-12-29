@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { API_ROOT } from "../../utils/apiBase";
 
 const QUICK_LINKS = [
   { label: "Home", to: "/", end: true },
@@ -68,17 +69,36 @@ export default function Footer() {
   const [email, setEmail] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const [isSubscribing, setIsSubscribing] = useState(false);
 
-  const handleSubscribe = (e) => {
+  const handleSubscribe = async (e) => {
     e.preventDefault();
+    if (isSubscribing) return;
     if (!email.trim() || !email.includes("@")) {
       setIsError(true);
       setStatusMessage("Please enter a valid email address.");
       return;
     }
-    setIsError(false);
-    setStatusMessage("Subscribed! We'll send bike & trip updates soon.");
-    setEmail("");
+    setIsSubscribing(true);
+    try {
+      const response = await fetch(`${API_ROOT}/contact/newsletter`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || "Could not subscribe right now.");
+      }
+      setIsError(false);
+      setStatusMessage(data?.message || "Subscribed! We'll send bike & trip updates soon.");
+      setEmail("");
+    } catch (err) {
+      setIsError(true);
+      setStatusMessage(err instanceof Error ? err.message : "Subscription failed.");
+    } finally {
+      setIsSubscribing(false);
+    }
   };
 
   return (

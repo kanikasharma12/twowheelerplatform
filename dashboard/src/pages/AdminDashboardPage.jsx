@@ -6,7 +6,7 @@
  * - Overview KPIs, Operational Attention Queue, vertical Audit Trail, & upgraded Customers & Active Rides table
  */
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
 import AdminOverviewTab from "../components/admin/AdminOverviewTab";
@@ -265,7 +265,7 @@ export default function AdminDashboardPage() {
   const navigate = useNavigate();
 
   const activeTab = getTabFromPath(location.pathname);
-  const [dateWindow, setDateWindow] = useState("today");
+  const [dateWindow, setDateWindow] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
   const [pageSize, setPageSize] = useState(10);
@@ -282,8 +282,13 @@ export default function AdminDashboardPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [sidebarOpen]);
 
-  const activeRole = staffUser?.role || "admin";
+  const activeRole = staffUser?.role || "";
   const isAdmin = activeRole === "admin";
+  const isAllowedRole = ["admin", "fleet", "support"].includes(activeRole);
+  const todayLabel = new Date().toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+  });
   const visibleTabs = ALL_TABS.filter((tab) => isAdmin || tab.roles.includes(activeRole));
   const effectiveTab = visibleTabs.some((t) => t.id === activeTab)
     ? activeTab
@@ -323,6 +328,10 @@ export default function AdminDashboardPage() {
 
   const staffName = staffUser?.name || "Admin Lead";
   const staffInitials = getInitials(staffName);
+
+  if (!isAllowedRole) {
+    return <Navigate to="/login" replace />;
+  }
 
   return (
     <div className="mr-adm-shell">
@@ -468,7 +477,8 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setDateWindow(e.target.value)}
                   className="mr-adm-date-select"
                 >
-                  <option value="today">Today (09 Dec)</option>
+                  <option value="all">All Time</option>
+                  <option value="today">Today ({todayLabel})</option>
                   <option value="7d">Last 7 Days</option>
                   <option value="30d">Last 30 Days</option>
                 </select>
@@ -500,7 +510,10 @@ export default function AdminDashboardPage() {
         <div className="mr-adm-body">
           {effectiveTab === "overview" && (
             <>
-              <AdminOverviewTab onNavigateTab={(tabId) => handleSelectTab(tabId)} />
+              <AdminOverviewTab
+                dateWindow={dateWindow}
+                onNavigateTab={(tabId) => handleSelectTab(tabId)}
+              />
 
               {/* Customers & Active Rides Table */}
               <section className="mr-adm-panel" aria-label="Customers and Active Rides">

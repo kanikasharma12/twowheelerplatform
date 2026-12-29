@@ -3,6 +3,7 @@
  * pickup reminders, ride-ending reminders, overdue alerts, and deposit/refund updates (NTF-01 to NTF-05).
  */
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
 
 const BADGE_STYLES = {
@@ -15,6 +16,7 @@ const BADGE_STYLES = {
 
 export default function NotificationsDrawer({ isOpen, onClose }) {
   const navigate = useNavigate();
+  const { isCustomerLoggedIn } = useAuth();
   const {
     notifications,
     unreadNotificationCount,
@@ -95,7 +97,33 @@ export default function NotificationsDrawer({ isOpen, onClose }) {
         </div>
       </div>
 
-      {notifications.length === 0 ? (
+      {!isCustomerLoggedIn ? (
+        <div style={{ padding: "0.9rem 0.25rem", display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+          <p style={{ margin: 0, fontSize: "0.84rem", color: "#475569", lineHeight: 1.45 }}>
+            Sign in to view your ride alerts, pickup reminders, and deposit updates.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              navigate("/login");
+            }}
+            style={{
+              alignSelf: "flex-start",
+              padding: "0.42rem 0.85rem",
+              borderRadius: "8px",
+              border: "none",
+              backgroundColor: "#16a34a",
+              color: "#ffffff",
+              fontSize: "0.8rem",
+              fontWeight: "700",
+              cursor: "pointer",
+            }}
+          >
+            Sign In →
+          </button>
+        </div>
+      ) : notifications.length === 0 ? (
         <p style={{ margin: "0.75rem 0", fontSize: "0.84rem", color: "#64748b" }}>
           No notifications yet.
         </p>

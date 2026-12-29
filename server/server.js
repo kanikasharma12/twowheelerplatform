@@ -10,6 +10,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 const couponRoutes = require("./routes/couponRoutes");
+const contactRoutes = require("./routes/contactRoutes");
 const { seedVehiclesIfEmpty } = require("./seedVehicles");
 const { ensureAdminExists } = require("./seedAdmin");
 
@@ -72,6 +73,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/coupons", couponRoutes);
+app.use("/api/contact", contactRoutes);
 
 app.use((err, req, res, next) => {
   if (!err) return next();
