@@ -299,8 +299,8 @@ export default function BookingCheckoutPage() {
           hub: selectedHub?.name || selectedHub?.id || "Sector 17 Hub",
           pickupAt: startDateTime.toISOString(),
           dropAt: endDateTime.toISOString(),
-          rentalAmount,
-          securityDepositAmount,
+          helmetCount: Math.max(0, Number(helmetCount) || 0),
+          couponCode: String(couponCode || "").trim().toUpperCase(),
         }),
       });
 

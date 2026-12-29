@@ -7,6 +7,8 @@ const Vehicle = require("../models/Vehicle");
 const User = require("../models/User");
 const Settings = require("../models/Settings");
 const Coupon = require("../models/Coupon");
+const SupportTicket = require("../models/SupportTicket");
+const AuditLog = require("../models/AuditLog");
 const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -132,6 +134,22 @@ router.patch("/bookings/:id/status", protect, adminOnly, async (req, res) => {
         success: false,
         message: `Invalid status. Allowed: ${ALLOWED_BOOKING_STATUSES.join(", ")}`,
       });
+    }
+
+    if (normalizedStatus === "active") {
+      const existing = await Booking.findById(req.params.id).populate("user", "kycStatus");
+      if (!existing) {
+        return res.status(404).json({ success: false, message: "Booking not found" });
+      }
+      const platformSettings =
+        (await Settings.findOne({ key: "platform" }).select("requireKycBeforeRide").lean()) ||
+        Settings.SETTINGS_DEFAULTS;
+      if (platformSettings?.requireKycBeforeRide !== false && existing.user?.kycStatus !== "verified") {
+        return res.status(403).json({
+          success: false,
+          message: "Cannot start ride: Rider KYC is not verified.",
+        });
+      }
     }
 
     const booking = await Booking.findByIdAndUpdate(
@@ -609,6 +627,234 @@ router.delete("/coupons/:code", protect, adminOnly, async (req, res) => {
     res.json({ success: true, message: `Coupon ${targetCode} deleted.` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Full Booking Override
+router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID." });
+    }
+    const booking = await Booking.findById(req.params.id).populate("user", "kycStatus");
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found." });
+    }
+
+    const { hub, vehicleId, pickupAt, dropAt, status, adjustmentAmount, reason } = req.body || {};
+    if (status === "active") {
+      const platformSettings =
+        (await Settings.findOne({ key: "platform" }).select("requireKycBeforeRide").lean()) ||
+        Settings.SETTINGS_DEFAULTS;
+      if (platformSettings?.requireKycBeforeRide !== false && booking.user?.kycStatus !== "verified") {
+        return res.status(403).json({
+          success: false,
+          message: "Cannot start ride: Rider KYC is not verified.",
+        });
+      }
+    }
+    if (typeof hub === "string" && hub.trim()) booking.hub = hub.trim();
+    if (vehicleId && mongoose.Types.ObjectId.isValid(vehicleId)) booking.vehicle = vehicleId;
+    if (pickupAt) {
+      const p = new Date(pickupAt);
+      if (!Number.isNaN(p.getTime())) booking.pickupAt = p;
+    }
+    if (dropAt) {
+      const d = new Date(dropAt);
+      if (!Number.isNaN(d.getTime())) booking.dropAt = d;
+    }
+    if (status && ["pending_payment", "confirmed", "active", "completed", "cancelled"].includes(status)) {
+      booking.status = status;
+    }
+    if (adjustmentAmount !== undefined && Number.isFinite(Number(adjustmentAmount))) {
+      booking.rentalAmount = Math.max(0, Number(booking.rentalAmount || 0) + Number(adjustmentAmount));
+      booking.totalAmount = booking.rentalAmount + Number(booking.securityDepositAmount || 0);
+    }
+    if (typeof reason === "string" && reason.trim()) {
+      booking.adminNote = reason.trim();
+    }
+
+    await booking.save();
+    const populated = await Booking.findById(booking._id)
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name registrationNumber category hub pricing");
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    return res.json({
+      success: true,
+      booking: { ...populated.toObject(), payment: payment || null },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Save Fleet Handover / Return Inspection
+router.patch("/bookings/:id/inspection", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid booking ID." });
+    }
+    const { inspectionType, condition, notes } = req.body || {};
+    if (!["handover", "return"].includes(inspectionType)) {
+      return res.status(400).json({ success: false, message: "Invalid inspection type." });
+    }
+
+    const field = inspectionType === "handover" ? "handoverInspection" : "returnInspection";
+    const booking = await Booking.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          [field]: {
+            condition: String(condition || "Passed").trim(),
+            notes: String(notes || "").trim(),
+            completedAt: new Date(),
+          },
+        },
+      },
+      { new: true }
+    )
+      .populate("user", "name email phone kycStatus")
+      .populate("vehicle", "name registrationNumber category hub pricing");
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found." });
+    }
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
+      .lean();
+
+    return res.json({
+      success: true,
+      booking: { ...booking.toObject(), payment: payment || null },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Support Tickets CRUD
+router.get("/support", protect, adminOnly, async (req, res) => {
+  try {
+    const tickets = await SupportTicket.find().sort({ createdAt: -1 }).lean();
+    res.json({ success: true, tickets });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.post("/support", protect, adminOnly, async (req, res) => {
+  try {
+    const subject = String(req.body?.subject || "").trim();
+    if (!subject) {
+      return res.status(400).json({ success: false, message: "Ticket subject is required." });
+    }
+    const description = String(req.body?.description || "").trim();
+    const customerName = String(req.body?.customerName || "Customer").trim();
+    const ticket = await SupportTicket.create({
+      rideId: String(req.body?.rideId || "GENERAL").trim(),
+      customerName,
+      category: String(req.body?.category || "General Support").trim(),
+      subject,
+      description,
+      priority: ["High", "Normal", "Low"].includes(req.body?.priority) ? req.body.priority : "Normal",
+      messages: description
+        ? [{ author: customerName, role: "customer", text: description, createdAt: new Date() }]
+        : [],
+    });
+    return res.status(201).json({ success: true, ticket });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.patch("/support/:id/reply", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+    const text = String(req.body?.text || "").trim();
+    if (!text) {
+      return res.status(400).json({ success: false, message: "Reply cannot be empty." });
+    }
+    const ticket = await SupportTicket.findById(req.params.id);
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: "Support ticket not found." });
+    }
+    ticket.messages.push({
+      author: req.user?.name || "Admin",
+      role: req.user?.role || "admin",
+      text,
+      createdAt: new Date(),
+    });
+    if (ticket.status === "Open") ticket.status = "In Progress";
+    await ticket.save();
+    return res.json({ success: true, ticket });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.patch("/support/:id", protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+    const updates = {};
+    if (["Open", "In Progress", "Resolved"].includes(req.body?.status)) {
+      updates.status = req.body.status;
+    }
+    if (["High", "Normal", "Low"].includes(req.body?.priority)) {
+      updates.priority = req.body.priority;
+    }
+    if (typeof req.body?.resolutionNote === "string") {
+      updates.resolutionNote = req.body.resolutionNote.trim();
+    }
+    if (Number.isFinite(Number(req.body?.refundAdjustment))) {
+      updates.refundAdjustment = Number(req.body.refundAdjustment);
+    }
+    const ticket = await SupportTicket.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true }
+    );
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: "Support ticket not found." });
+    }
+    return res.json({ success: true, ticket });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: Persistent Audit Logs
+router.get("/audit-logs", protect, adminOnly, async (req, res) => {
+  try {
+    const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(200).lean();
+    res.json({ success: true, logs });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.post("/audit-logs", protect, adminOnly, async (req, res) => {
+  try {
+    const action = String(req.body?.action || "").trim();
+    if (!action) {
+      return res.status(400).json({ success: false, message: "Action is required." });
+    }
+    const log = await AuditLog.create({
+      actorRole: String(req.body?.actorRole || req.user?.role || "admin").trim(),
+      action,
+      targetId: String(req.body?.targetId || "").trim(),
+      details: String(req.body?.details || "").trim(),
+      category: String(req.body?.category || "System").trim(),
+    });
+    return res.status(201).json({ success: true, log });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 

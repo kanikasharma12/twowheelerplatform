@@ -4,6 +4,9 @@ const router = express.Router();
 const Booking = require("../models/Booking");
 const Payment = require("../models/Payment");
 const Vehicle = require("../models/Vehicle");
+const Coupon = require("../models/Coupon");
+const Settings = require("../models/Settings");
+const { calculateServerBookingPricing } = require("../utils/pricing");
 const { protect } = require("../middleware/authMiddleware");
 
 // Nayi booking + Payment record banana
@@ -14,11 +17,30 @@ router.post("/", protect, async (req, res) => {
       hub,
       pickupAt,
       dropAt,
-      rentalAmount = 0,
-      securityDepositAmount = 1000,
+      helmetCount = 0,
+      couponCode = "",
     } = req.body;
 
     const userId = req.user?._id || req.user?.id;
+
+    if (req.user?.isBlocked) {
+      return res.status(403).json({
+        success: false,
+        message: "Your account is currently blocked. Please contact MotoRide support before booking.",
+      });
+    }
+
+    const platformSettings =
+      (await Settings.findOne({ key: "platform" }).select("requireKycBeforeRide").lean()) ||
+      Settings.SETTINGS_DEFAULTS;
+    if (platformSettings?.requireKycBeforeRide !== false && req.user?.kycStatus !== "verified") {
+      return res.status(403).json({
+        success: false,
+        code: "KYC_REQUIRED",
+        message:
+          "KYC verification is required before booking. Please upload your Driving Licence in Profile/KYC and wait for admin approval.",
+      });
+    }
 
     if (
       typeof vehicleId !== "string" ||
@@ -60,22 +82,36 @@ router.post("/", protect, async (req, res) => {
       });
     }
 
-    const cleanRental = Number(rentalAmount);
-    const cleanDeposit = Number(securityDepositAmount);
-    const expectedDeposit = Number(vehicle.pricing?.securityDeposit || 0);
-    if (!Number.isFinite(cleanRental) || cleanRental < 0) {
+    const cleanCouponCode = String(couponCode || "").trim().toUpperCase();
+    let matchedCoupon = null;
+    if (cleanCouponCode) {
+      await Coupon.ensureDefaultCoupons();
+      matchedCoupon = await Coupon.findOne({ code: cleanCouponCode }).lean();
+      if (!matchedCoupon) {
+        return res.status(400).json({
+          success: false,
+          message: `Coupon code "${cleanCouponCode}" is invalid.`,
+        });
+      }
+    }
+
+    const serverPricing = calculateServerBookingPricing({
+      vehicle,
+      pickupDate,
+      dropDate,
+      helmetCount,
+      coupon: matchedCoupon,
+    });
+    if (!serverPricing.ok) {
       return res.status(400).json({
         success: false,
-        message: "rentalAmount must be a non-negative number",
+        message: serverPricing.message,
       });
     }
-    if (!Number.isFinite(cleanDeposit) || cleanDeposit !== expectedDeposit) {
-      return res.status(409).json({
-        success: false,
-        message: "Security deposit changed; reload the vehicle and retry",
-      });
-    }
-    const totalAmount = cleanRental + cleanDeposit;
+
+    const cleanRental = serverPricing.rentalAmount;
+    const cleanDeposit = serverPricing.securityDepositAmount;
+    const totalAmount = serverPricing.totalAmount;
     const pendingHoldCutoff = new Date(Date.now() - 15 * 60 * 1000);
     const overlapQuery = {
       vehicle: vehicleId,
@@ -191,6 +227,10 @@ router.post("/", protect, async (req, res) => {
       }
     } finally {
       await session.endSession();
+    }
+
+    if (matchedCoupon?._id) {
+      await Coupon.findByIdAndUpdate(matchedCoupon._id, { $inc: { usageCount: 1 } }).catch(() => {});
     }
 
     res.status(201).json({
