@@ -3,7 +3,7 @@
  * ride lifecycle (pre/post-ride photos, extensions, late fees, final bill),
  * cancellation refund, deposit status, notifications, and invoice state provider.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MOCK_VEHICLES } from "../data/mockVehicles";
 import { API_ROOT } from "../utils/apiBase";
 import { isMongoObjectId } from "../utils/vehicleIds";
@@ -18,6 +18,7 @@ import {
 const BookingContext = createContext(null);
 const VEHICLE_STATUSES = new Set(["available", "booked", "in_transit", "maintenance", "retired"]);
 const VEHICLE_CACHE_KEY = "motoride_vehicle_catalog_cache_v1";
+const HUBS_CACHE_KEY = "motoride_hubs_cache_v1";
 
 function loadCachedVehicles() {
   try {
@@ -371,6 +372,18 @@ export function BookingProvider({ children }) {
   const [vehicles, setVehicles] = useState([]);
   const [vehicleCatalogStatus, setVehicleCatalogStatus] = useState("loading");
   const [vehicleCatalogError, setVehicleCatalogError] = useState("");
+  const [liveHubs, setLiveHubs] = useState(() => {
+    try {
+      const raw = localStorage.getItem(HUBS_CACHE_KEY);
+      if (!raw) return HUB_LOCATIONS;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : HUB_LOCATIONS;
+    } catch {
+      return HUB_LOCATIONS;
+    }
+  });
+  const [hubsLoading, setHubsLoading] = useState(false);
+  const inFlightHubsRef = useRef(null);
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [selectedHubId, setSelectedHubId] = useState("all");
   const [areaQuery, setAreaQuery] = useState("");
@@ -506,16 +519,57 @@ export function BookingProvider({ children }) {
     );
   }, []);
 
+  const loadHubs = useCallback(async (signal) => {
+    if (inFlightHubsRef.current) return inFlightHubsRef.current;
+    const promise = (async () => {
+      setHubsLoading(true);
+      const controller = new AbortController();
+      const onParentAbort = () => controller.abort();
+      if (signal) {
+        signal.addEventListener("abort", onParentAbort, { once: true });
+      }
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch(`${API_ROOT}/vehicles/hubs`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data = await response.json().catch(() => null);
+        if (Array.isArray(data?.hubs) && data.hubs.length > 0) {
+          setLiveHubs(data.hubs);
+          try {
+            localStorage.setItem(HUBS_CACHE_KEY, JSON.stringify(data.hubs));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+      } catch {
+        // Keep cached or default HUB_LOCATIONS fallback silently
+      } finally {
+        clearTimeout(timeoutId);
+        if (signal) {
+          signal.removeEventListener("abort", onParentAbort);
+        }
+        setHubsLoading(false);
+        inFlightHubsRef.current = null;
+      }
+    })();
+    inFlightHubsRef.current = promise;
+    return promise;
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     loadVehicles(controller.signal);
+    loadHubs(controller.signal);
     return () => controller.abort();
-  }, [loadVehicles]);
+  }, [loadVehicles, loadHubs]);
 
   const refreshVehicles = useCallback(
     (filters, signal) => loadVehicles(signal, filters),
     [loadVehicles]
   );
+  const refreshHubs = useCallback((signal) => loadHubs(signal), [loadHubs]);
 
   useEffect(() => {
     if (!isHoldingSlot) return undefined;
@@ -568,11 +622,12 @@ export function BookingProvider({ children }) {
 
   // Compute hub distances relative to detected GPS location when available
   const hubs = useMemo(() => {
+    const baseHubs = Array.isArray(liveHubs) && liveHubs.length > 0 ? liveHubs : HUB_LOCATIONS;
     if (!userLocation) {
-      return HUB_LOCATIONS;
+      return baseHubs;
     }
 
-    const rawDistances = HUB_LOCATIONS.map((hub) => ({
+    const rawDistances = baseHubs.map((hub) => ({
       hub,
       km: haversineKm(userLocation.lat, userLocation.lng, hub.lat, hub.lng),
     }));
@@ -590,7 +645,7 @@ export function BookingProvider({ children }) {
         };
       })
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [userLocation]);
+  }, [liveHubs, userLocation]);
 
   const detectUserLocation = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -1528,6 +1583,8 @@ export function BookingProvider({ children }) {
     <BookingContext.Provider
       value={{
         hubs,
+        hubsLoading,
+        refreshHubs,
         filteredHubs,
         selectedHubId,
         setSelectedHubId,

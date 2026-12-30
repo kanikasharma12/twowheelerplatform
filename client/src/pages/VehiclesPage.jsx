@@ -70,6 +70,7 @@ export default function VehiclesPage() {
   const { wishlist = [], toggleWishlist } = useAuth();
   const {
     hubs,
+    hubsLoading,
     filteredHubs,
     selectedHubId,
     setSelectedHubId,
@@ -498,7 +499,7 @@ export default function VehiclesPage() {
               </label>
 
               <label className="vehicles-field-label">
-                Pickup Hub ({filteredHubs.length})
+                Pickup Hub ({filteredHubs.length}){hubsLoading ? " · Syncing..." : ""}
                 <select
                   value={selectedHubId || "all"}
                   onChange={(e) => setSelectedHubId(e.target.value)}
