@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { API_ROOT } from "../utils/apiBase";
 
 const AuthContext = createContext(null);
