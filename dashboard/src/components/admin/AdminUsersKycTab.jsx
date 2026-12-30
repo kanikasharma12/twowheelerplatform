@@ -90,8 +90,14 @@ export default function AdminUsersKycTab() {
       setKycError("Cannot approve KYC while driving licence is pending or missing.");
       return;
     }
+    const trimmedNote = reviewNotes[rider.userId]?.trim() || "";
+    if (nextStatus === "rejected" && !trimmedNote) {
+      setSelectedUserId(rider.userId);
+      setKycError("Please provide a rejection reason before rejecting KYC.");
+      return;
+    }
     const note =
-      reviewNotes[rider.userId]?.trim() ||
+      trimmedNote ||
       (nextStatus === "unblock"
         ? `User unblocked by ${activeRole.toUpperCase()}.`
         : `KYC marked ${nextStatus.toUpperCase()} by ${activeRole.toUpperCase()}.`);

@@ -74,17 +74,26 @@ export default function AdminReportsTab({ dateWindow = "all" }) {
       rides.filter((ride) => {
         const matchesDate = inRange(ride.pickupDate, fromDate, untilDate);
         let matchesWindow = true;
-        if (dateWindow && dateWindow !== "all" && ride.pickupDate) {
-          const parsed = new Date(`${ride.pickupDate}T00:00:00`);
-          if (!Number.isNaN(parsed.getTime())) {
-            const now = new Date();
-            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            if (dateWindow === "today") {
-              matchesWindow =
-                parsed >= startOfToday && parsed < new Date(startOfToday.getTime() + 86400000);
+        if (dateWindow && dateWindow !== "all") {
+          const rawDate = ride.pickupDate || ride.createdAtIso || ride.createdAt;
+          if (!rawDate) {
+            matchesWindow = false;
+          } else {
+            const parsed = new Date(
+              /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate)) ? `${rawDate}T00:00:00` : rawDate
+            );
+            if (!Number.isNaN(parsed.getTime())) {
+              const now = new Date();
+              const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+              if (dateWindow === "today") {
+                matchesWindow =
+                  parsed >= startOfToday && parsed < new Date(startOfToday.getTime() + 86400000);
+              } else {
+                const days = dateWindow === "7d" ? 7 : 30;
+                matchesWindow = parsed >= new Date(startOfToday.getTime() - (days - 1) * 86400000);
+              }
             } else {
-              const days = dateWindow === "7d" ? 7 : 30;
-              matchesWindow = parsed >= new Date(startOfToday.getTime() - (days - 1) * 86400000);
+              matchesWindow = false;
             }
           }
         }

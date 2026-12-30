@@ -218,6 +218,7 @@ function toDisplayBookingStatus(rawStatus) {
   const s = String(rawStatus || "").toLowerCase();
   if (s === "confirmed") return "Confirmed";
   if (s === "active") return "Active";
+  if (s === "overdue") return "Overdue";
   if (s === "completed") return "Completed";
   if (s === "cancelled") return "Cancelled";
   if (s === "pending_payment") return "Pending Payment";
@@ -286,7 +287,9 @@ function normalizeBackendBooking(booking) {
       : "10:00";
   const hubName = booking.hub || "";
   const matchingHub = HUB_LOCATIONS.find(
-    (h) => h.name.toLowerCase() === hubName.toLowerCase()
+    (h) =>
+      h.name.toLowerCase() === hubName.toLowerCase() ||
+      h.id.toLowerCase() === hubName.toLowerCase()
   );
 
   const bookingTotal = Number(booking.totalAmount || 0);
@@ -307,7 +310,7 @@ function normalizeBackendBooking(booking) {
     _id: id,
     vehicle: normalizeBackendVehicle(booking.vehicle) || { id: "", name: "Vehicle", hubName },
     hubId: matchingHub?.id || HUB_LOCATIONS[0].id,
-    hubName,
+    hubName: matchingHub?.name || hubName,
     pickupDate,
     pickupTime,
     startTimeIso: booking.pickupAt || "",
@@ -349,9 +352,19 @@ function normalizeBackendBooking(booking) {
         : 0,
     createdAt: booking.createdAt ? new Date(booking.createdAt).toLocaleString() : "",
     createdAtIso: booking.createdAt || "",
-    bookingHistory: Array.isArray(booking.bookingHistory)
-      ? booking.bookingHistory
-      : [
+    bookingHistory:
+      Array.isArray(booking.bookingHistory) && booking.bookingHistory.length > 0
+        ? booking.bookingHistory.map((entry, index) => ({
+            id: String(entry._id || entry.id || `${id}-hist-${index}`),
+            action: entry.action || "BOOKING_UPDATED",
+            details: entry.details || entry.note || "",
+            note: entry.note || entry.details || "",
+            reason: entry.reason || "",
+            changedBy: entry.changedBy || "Admin",
+            adjustmentAmount: Number(entry.adjustmentAmount || 0),
+            createdAt: entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "",
+          }))
+        : [
           ...(booking.createdAt
             ? [
                 {
@@ -1743,11 +1756,15 @@ export function BookingProvider({ children }) {
           }
         }
       }
+      const matchedHub = HUB_LOCATIONS.find(
+        (h) => h.id === updates.hubId || h.name === updates.hub
+      );
+      const resolvedHub = updates.hub || matchedHub?.name || updates.hubId;
       try {
         const data = await adminFetch(`/admin/bookings/${rideId}`, {
           method: "PATCH",
           body: JSON.stringify({
-            hub: updates.hub || updates.hubId,
+            hub: resolvedHub,
             vehicleId: updates.vehicleId,
             pickupAt,
             dropAt,
@@ -1756,10 +1773,11 @@ export function BookingProvider({ children }) {
             reason,
           }),
         });
-        if (data?.booking) {
-          const normalized = normalizeBackendBooking(data.booking);
-          setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
+        if (!data?.booking) {
+          return { ok: false, error: "Server did not return updated booking details." };
         }
+        const normalized = normalizeBackendBooking(data.booking);
+        setRides((prev) => prev.map((r) => (r.id === rideId ? normalized : r)));
         addAuditLog(actorRole, "BOOKING_MANUAL_OVERRIDE", rideId, `Booking updated (${nextStatusRaw}). Reason: ${reason}`);
         return { ok: true };
       } catch (err) {

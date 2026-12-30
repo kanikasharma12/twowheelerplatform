@@ -402,9 +402,16 @@ export function BookingProvider({ children }) {
   const [holdSecondsLeft, setHoldSecondsLeft] = useState(600);
   const [isHoldingSlot, setIsHoldingSlot] = useState(true);
 
-  const loadVehicles = useCallback(async (signal) => {
+  const loadVehicles = useCallback(async (signal, filters = {}) => {
     const maxAttempts = 3;
     const perAttemptTimeoutMs = 6000;
+    const params = new URLSearchParams();
+    if (filters.hub && filters.hub !== "All") params.set("hub", filters.hub);
+    if (filters.category && filters.category !== "All") params.set("category", filters.category);
+    if (filters.fuelType && filters.fuelType !== "All") params.set("fuelType", filters.fuelType);
+    if (filters.status && filters.status !== "All") params.set("status", filters.status);
+    const queryStr = params.toString();
+    const hasFilters = Boolean(queryStr);
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (signal?.aborted) return;
@@ -416,7 +423,7 @@ export function BookingProvider({ children }) {
       const timeoutId = setTimeout(() => attemptController.abort(), perAttemptTimeoutMs);
 
       try {
-        const response = await fetch(`${API_ROOT}/vehicles`, {
+        const response = await fetch(`${API_ROOT}/vehicles${queryStr ? `?${queryStr}` : ""}`, {
           signal: attemptController.signal,
         });
         if (!response.ok) {
@@ -448,8 +455,10 @@ export function BookingProvider({ children }) {
           })
           .map(normalizeBackendVehicle);
 
-        if (backendVehicles.length > 0) {
-          saveCachedVehicles(backendVehicles);
+        if (backendVehicles.length > 0 || hasFilters) {
+          if (!hasFilters && backendVehicles.length > 0) {
+            saveCachedVehicles(backendVehicles);
+          }
           setVehicles(backendVehicles);
           setVehicleCatalogStatus("ready");
           setVehicleCatalogError("");
@@ -503,7 +512,10 @@ export function BookingProvider({ children }) {
     return () => controller.abort();
   }, [loadVehicles]);
 
-  const refreshVehicles = useCallback(() => loadVehicles(), [loadVehicles]);
+  const refreshVehicles = useCallback(
+    (filters, signal) => loadVehicles(signal, filters),
+    [loadVehicles]
+  );
 
   useEffect(() => {
     if (!isHoldingSlot) return undefined;

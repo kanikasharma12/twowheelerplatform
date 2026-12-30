@@ -17,6 +17,7 @@ const EMPTY_DRAFT = {
 const PAGE_SIZES = [10, 25, 50];
 const STATUS_FILTERS = [
   ["All", "All Statuses"],
+  ["Pending Payment", "Pending Payment"],
   ["Upcoming", "Upcoming"],
   ["Active", "Active"],
   ["Completed", "Completed"],
@@ -637,6 +638,7 @@ export default function AdminBookingManagementTab() {
                       {history.slice().reverse().map((entry) => (
                         <li key={entry.id}>
                           <strong>{entry.action}</strong> · {entry.createdAt}
+                          {entry.changedBy ? ` · By ${entry.changedBy}` : ""}
                           <div>{entry.details}</div>
                           <div>Reason: {entry.reason}</div>
                           {entry.adjustmentAmount ? (

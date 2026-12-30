@@ -17,6 +17,7 @@ const ALLOWED_BOOKING_STATUSES = [
   "pending_payment",
   "confirmed",
   "active",
+  "overdue",
   "completed",
   "cancelled",
 ];
@@ -167,9 +168,23 @@ router.patch("/bookings/:id/status", protect, adminOnly, async (req, res) => {
       }
     }
 
+    const changedBy = req.user?.name || req.user?.email || "Admin";
+    const statusReason = String(req.body?.reason || `Status updated to ${normalizedStatus}`).trim();
     const booking = await Booking.findByIdAndUpdate(
       req.params.id,
-      { status: normalizedStatus },
+      {
+        $set: { status: normalizedStatus },
+        $push: {
+          bookingHistory: {
+            action: "STATUS_UPDATED",
+            details: `Booking status changed to ${normalizedStatus}`,
+            reason: statusReason,
+            changedBy,
+            adjustmentAmount: 0,
+            createdAt: new Date(),
+          },
+        },
+      },
       { new: true, runValidators: true }
     )
       .populate("user", "name email phone kycStatus")
@@ -254,6 +269,16 @@ router.patch("/bookings/:id/extension", protect, adminOnly, async (req, res) => 
       }
     }
 
+    booking.bookingHistory = Array.isArray(booking.bookingHistory) ? booking.bookingHistory : [];
+    booking.bookingHistory.push({
+      action: action === "approved" ? "EXTENSION_APPROVED" : "EXTENSION_REJECTED",
+      details: `Ride extension ${action}`,
+      reason: booking.extensionRequest?.reason || `Extension ${action} by admin`,
+      changedBy: req.user?.name || req.user?.email || "Admin",
+      adjustmentAmount: action === "approved" ? Number(booking.extensionRequest?.extraCost || 0) : 0,
+      createdAt: new Date(),
+    });
+
     await booking.save();
 
     const payment = await Payment.findOne({ bookingId: booking._id })
@@ -311,6 +336,16 @@ router.patch("/bookings/:id/deposit-refund", protect, adminOnly, async (req, res
       amount: rawAmount,
       updatedAt: new Date(),
     };
+    booking.bookingHistory = Array.isArray(booking.bookingHistory) ? booking.bookingHistory : [];
+    booking.bookingHistory.push({
+      action: "DEPOSIT_REFUND_UPDATED",
+      details: `Deposit refund status set to ${status} (₹${rawAmount})`,
+      reason: String(req.body?.reason || `Deposit ${status}`).trim(),
+      changedBy: req.user?.name || req.user?.email || "Admin",
+      adjustmentAmount: 0,
+      createdAt: new Date(),
+    });
+
     await booking.save();
 
     const payment = await Payment.findOne({ bookingId: booking._id });
@@ -717,7 +752,7 @@ router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
         message: "Drop-off time must be after pickup time.",
       });
     }
-    if (status && ["pending_payment", "confirmed", "active", "completed", "cancelled"].includes(status)) {
+    if (status && ALLOWED_BOOKING_STATUSES.includes(status)) {
       booking.status = status;
     }
     if (["confirmed", "active"].includes(booking.status)) {
@@ -745,14 +780,25 @@ router.patch("/bookings/:id", protect, adminOnly, async (req, res) => {
         ).catch(() => {});
       }
     }
-    if (typeof reason === "string" && reason.trim()) {
-      booking.adminNote = reason.trim();
+    const cleanReason = typeof reason === "string" ? reason.trim() : "";
+    if (cleanReason) {
+      booking.adminNote = cleanReason;
     }
+
+    booking.bookingHistory = Array.isArray(booking.bookingHistory) ? booking.bookingHistory : [];
+    booking.bookingHistory.push({
+      action: "ADMIN_OVERRIDE",
+      details: `Updated booking (${booking.status}) · Hub: ${booking.hub}`,
+      reason: cleanReason || "Manual admin override",
+      changedBy: req.user?.name || req.user?.email || "Admin",
+      adjustmentAmount: Number.isFinite(Number(adjustmentAmount)) ? Number(adjustmentAmount) : 0,
+      createdAt: new Date(),
+    });
 
     await booking.save();
     const populated = await Booking.findById(booking._id)
       .populate("user", "name email phone kycStatus")
-      .populate("vehicle", "name registrationNumber category hub pricing");
+      .populate("vehicle", "name brand registrationNumber hub category images pricing status");
     const payment = await Payment.findOne({ bookingId: booking._id })
       .select("bookingId status razorpayOrderId razorpayPaymentId rentalAmount refundedAmount securityDeposit")
       .lean();

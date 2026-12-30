@@ -171,12 +171,29 @@ export default function AdminVehiclesTab() {
     setEditingId(null);
   };
 
+  const isValidImageUrl = (value) => {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith("/") || trimmed.startsWith("./")) return true;
+    if (/^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return true;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  };
+
   const handleSaveVehicle = async (event) => {
     event.preventDefault();
     setUploadError("");
     setActionMessage("");
     if (!formDraft.name.trim()) {
       setUploadError("Vehicle name is required.");
+      return;
+    }
+    if (!isValidImageUrl(formDraft.imageUrl)) {
+      setUploadError("Please enter a valid image URL (https://, http://, /path, or image data URL).");
       return;
     }
 

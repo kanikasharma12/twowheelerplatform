@@ -191,7 +191,7 @@ function renderTabIcon(tabId) {
 }
 
 export default function AdminSettingsTab() {
-  const { staffUser, staffToken, logoutStaff } = useAuth();
+  const { staffUser, staffToken, logoutStaff, updateStaffSessionProfile } = useAuth();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [savedSnapshot, setSavedSnapshot] = useState(() => loadCachedSettings(staffUser));
@@ -452,6 +452,10 @@ export default function AdminSettingsTab() {
       if (!staffToken) {
         setForm(normalized);
         setSavedSnapshot(normalized);
+        updateStaffSessionProfile({
+          name: normalized.profileName,
+          phone: normalized.profilePhone,
+        });
         setSaving(false);
         setFeedback({ type: "success", text: "Profile details saved locally." });
         return;
@@ -480,6 +484,10 @@ export default function AdminSettingsTab() {
         };
         setForm(nextState);
         setSavedSnapshot(nextState);
+        updateStaffSessionProfile({
+          name: nextState.profileName,
+          phone: nextState.profilePhone,
+        });
         try {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextState));
         } catch {

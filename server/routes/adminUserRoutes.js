@@ -62,9 +62,16 @@ router.patch("/users/:id/kyc", protect, adminOnly, async (req, res) => {
       });
     }
 
+    if (kycStatus === "rejected" && !String(rejectionReason || "").trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Rejection reason is required when rejecting KYC.",
+      });
+    }
+
     const updateData = {
       kycStatus,
-      kycRejectionReason: kycStatus === "rejected" ? rejectionReason || "Documents unclear" : "",
+      kycRejectionReason: kycStatus === "rejected" ? String(rejectionReason).trim() : "",
     };
 
     const user = await User.findByIdAndUpdate(req.params.id, updateData, { new: true }).select(

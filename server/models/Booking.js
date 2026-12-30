@@ -48,7 +48,7 @@ const bookingSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending_payment", "confirmed", "active", "completed", "cancelled"],
+      enum: ["pending_payment", "confirmed", "active", "overdue", "completed", "cancelled"],
       default: "pending_payment",
     },
     preRideChecklist: {
@@ -92,6 +92,19 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       default: "",
       trim: true,
+    },
+    bookingHistory: {
+      type: [
+        {
+          action: { type: String, required: true, trim: true },
+          details: { type: String, default: "", trim: true },
+          reason: { type: String, default: "", trim: true },
+          changedBy: { type: String, default: "Admin", trim: true },
+          adjustmentAmount: { type: Number, default: 0 },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
     },
   },
   { timestamps: true }

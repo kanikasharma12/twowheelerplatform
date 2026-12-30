@@ -424,6 +424,24 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateStaffSessionProfile = useCallback((updates = {}) => {
+    setStaffSession((prev) => {
+      if (!prev?.staff) return prev;
+      const nextStaff = { ...prev.staff, ...updates };
+      const nextSession = { ...prev, staff: nextStaff };
+      try {
+        const saved = loadSavedState() || {};
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ ...saved, staffSession: nextSession })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return nextSession;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -445,6 +463,7 @@ export function AuthProvider({ children }) {
         logoutUser,
         loginStaff,
         logoutStaff,
+        updateStaffSessionProfile,
         updateProfile,
         submitKycVerification,
         verifyKyc,

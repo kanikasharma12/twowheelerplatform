@@ -24,6 +24,7 @@ import AccountKycPage from "./pages/AccountKycPage";
 import CustomerLoginPage from "./pages/CustomerLoginPage";
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -142,7 +143,7 @@ function AppShell() {
             }
           />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
       {!isAdminRoute && <Footer />}

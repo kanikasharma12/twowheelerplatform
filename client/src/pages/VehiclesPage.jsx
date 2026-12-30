@@ -4,7 +4,7 @@
  * - Left Filters sidebar (Vehicle Type, Fuel Type, Price Range, Hub/GPS & Slot window)
  * - Right Sort By + List/Map toggle + clean 2-column bike/scooter cards
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
@@ -84,6 +84,7 @@ export default function VehiclesPage() {
     clearUserLocation,
     vehicles,
     vehicleCatalogStatus,
+    refreshVehicles,
     setSelectedVehicle,
     selectedCategory,
     setSelectedCategory,
@@ -215,6 +216,64 @@ export default function VehiclesPage() {
     setMaxDistanceKm(10);
     setSelectedHubId?.("all");
   };
+
+  const didMountFilterRef = useRef(false);
+  useEffect(() => {
+    if (!refreshVehicles) return undefined;
+    const isAllHubs = !selectedHubId || selectedHubId === "all";
+    const activeHub = !isAllHubs
+      ? (hubs || []).find((h) => h.id === selectedHubId) || null
+      : null;
+    const categoryParam =
+      selectedTypes.length === 1
+        ? selectedTypes[0]
+        : selectedTypes.length === 0 &&
+          selectedCategory &&
+          selectedCategory !== "All" &&
+          selectedCategory !== "Electric Two-Wheeler"
+        ? selectedCategory
+        : undefined;
+    const fuelParam =
+      selectedFuelType && selectedFuelType !== "All"
+        ? selectedFuelType
+        : selectedCategory === "Electric Two-Wheeler"
+        ? "Electric"
+        : undefined;
+    const statusParam = onlyAvailable ? "available" : undefined;
+
+    if (!didMountFilterRef.current) {
+      didMountFilterRef.current = true;
+      if (!activeHub?.name && !categoryParam && !fuelParam && !statusParam) {
+        return undefined;
+      }
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      refreshVehicles(
+        {
+          hub: activeHub?.name,
+          category: categoryParam,
+          fuelType: fuelParam,
+          status: statusParam,
+        },
+        controller.signal
+      );
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    refreshVehicles,
+    hubs,
+    selectedHubId,
+    selectedCategory,
+    selectedTypes,
+    selectedFuelType,
+    onlyAvailable,
+  ]);
 
   const filteredVehicles = useMemo(() => {
     const allowedHubIds = new Set(filteredHubs.map((h) => h.id));

@@ -62,6 +62,24 @@ const vehicleSchema = new mongoose.Schema(
     images: {
       type: [String],
       default: [],
+      validate: {
+        validator: (arr) =>
+          Array.isArray(arr) &&
+          arr.every((val) => {
+            if (typeof val !== "string") return false;
+            const t = val.trim();
+            if (!t) return true;
+            if (t.startsWith("/") || t.startsWith("./")) return true;
+            if (/^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(t)) return true;
+            try {
+              const u = new URL(t);
+              return u.protocol === "http:" || u.protocol === "https:";
+            } catch {
+              return false;
+            }
+          }),
+        message: "Please provide a valid image URL (http://, https://, /path, or image data URL).",
+      },
     },
     documents: {
       rcNumber: { type: String, default: "" },

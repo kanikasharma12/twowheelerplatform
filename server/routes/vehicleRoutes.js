@@ -35,10 +35,42 @@ function pickVehiclePayload(body = {}) {
   return payload;
 }
 
+function isValidImageUrl(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("/") || trimmed.startsWith("./")) return true;
+  if (/^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function validateVehicleImages(images) {
+  if (images === undefined) return null;
+  if (!Array.isArray(images)) return "Images must be an array of valid URLs.";
+  for (const img of images) {
+    if (!isValidImageUrl(img)) {
+      return "Please provide a valid image URL (http://, https://, /path, or image data URL).";
+    }
+  }
+  return null;
+}
+
+function formatVehicleSaveError(error) {
+  if (error?.code === 11000 || String(error?.message || "").includes("E11000")) {
+    return { status: 409, message: "Registration number already exists." };
+  }
+  return { status: 400, message: error?.message || "Could not save vehicle." };
+}
+
 // Public: Get active/non-retired vehicles (with optional filters)
 router.get("/", async (req, res) => {
   try {
-    const { category, hub, status } = req.query;
+    const { category, hub, status, fuelType } = req.query;
     const filter = {};
 
     const cleanStatus = typeof status === "string" ? status.trim().toLowerCase() : "";
@@ -53,6 +85,9 @@ router.get("/", async (req, res) => {
     }
     if (typeof hub === "string" && hub.trim() && hub !== "All") {
       filter.hub = hub.trim();
+    }
+    if (typeof fuelType === "string" && fuelType.trim() && fuelType !== "All") {
+      filter.fuelType = fuelType.trim();
     }
 
     const vehicles = await Vehicle.find(filter).sort({ createdAt: -1 });
@@ -95,10 +130,16 @@ router.get("/:id", async (req, res) => {
 // Admin: Add new vehicle
 router.post("/", protect, adminOnly, async (req, res) => {
   try {
-    const vehicle = await Vehicle.create(pickVehiclePayload(req.body));
+    const payload = pickVehiclePayload(req.body);
+    const imageError = validateVehicleImages(payload.images);
+    if (imageError) {
+      return res.status(400).json({ success: false, message: imageError });
+    }
+    const vehicle = await Vehicle.create(payload);
     res.status(201).json({ success: true, message: "Vehicle added", vehicle });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    const { status, message } = formatVehicleSaveError(error);
+    res.status(status).json({ success: false, message });
   }
 });
 
@@ -113,6 +154,10 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
       return res.status(404).json({ success: false, message: "Vehicle not found" });
     }
     const payload = pickVehiclePayload(req.body);
+    const imageError = validateVehicleImages(payload.images);
+    if (imageError) {
+      return res.status(400).json({ success: false, message: imageError });
+    }
     if (payload.pricing && typeof payload.pricing === "object") {
       payload.pricing = {
         ...(existing.pricing?.toObject ? existing.pricing.toObject() : existing.pricing || {}),
@@ -125,7 +170,8 @@ router.put("/:id", protect, adminOnly, async (req, res) => {
     });
     res.json({ success: true, message: "Vehicle updated", vehicle });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    const { status, message } = formatVehicleSaveError(error);
+    res.status(status).json({ success: false, message });
   }
 });
 

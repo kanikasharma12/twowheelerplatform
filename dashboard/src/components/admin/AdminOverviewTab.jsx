@@ -61,13 +61,26 @@ export default function AdminOverviewTab({ dateWindow = "all", onNavigateTab }) 
   const confirmedCount = scopedRides.filter((r) => r.status === "Confirmed").length;
   const completedCount = scopedRides.filter((r) => r.status === "Completed").length;
 
-  const paidRides = scopedRides.filter(
+  const collectedRides = scopedRides.filter(
     (r) =>
-      r.status !== "Cancelled" &&
       r.status !== "Pending Payment" &&
       ["Paid", "Partially Refunded", "Refunded"].includes(r.paymentStatus)
   );
-  const grossCollected = paidRides.reduce((sum, r) => sum + Number(r.paidAmount ?? r.totalPaid ?? 0), 0);
+  const paidRides = collectedRides.filter((r) => r.status !== "Cancelled");
+  const grossCollected = collectedRides.reduce((sum, r) => {
+    const paid = Number(r.paidAmount ?? r.totalPaid ?? 0);
+    const refunds =
+      Number(r.paymentRefundedAmount || 0) + Number(r.depositSettlementRefunded || 0);
+    return sum + Math.max(0, paid - refunds);
+  }, 0);
+  const periodScopeLabel =
+    dateWindow === "today"
+      ? "today"
+      : dateWindow === "7d"
+      ? "last 7d"
+      : dateWindow === "30d"
+      ? "last 30d"
+      : "all time";
   const rentalRevenue = paidRides.reduce(
     (sum, r) =>
       sum +
@@ -162,7 +175,7 @@ export default function AdminOverviewTab({ dateWindow = "all", onNavigateTab }) 
             </strong>
           </div>
           <div className="mr-adm-kpi-sub">
-            Gross collected: ₹{Number(grossCollected).toLocaleString("en-IN")}
+            Collected ({periodScopeLabel}): ₹{Number(grossCollected).toLocaleString("en-IN")}
           </div>
         </article>
 
