@@ -3496,6 +3496,138 @@
   font-size: 0.8rem;
 }
 
+.mr-adm-sidebar.is-style-compact {
+  width: 236px;
+}
+
+.mr-adm-sidebar.is-style-minimal {
+  background-color: #0f172a;
+}
+
+/* Settings Branding Tab */
+.mra-branding-color-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.mra-branding-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #f8fafc;
+}
+
+.mra-branding-color-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.mra-branding-color-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mra-branding-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  flex-shrink: 0;
+}
+
+.mra-branding-hex-input {
+  width: 96px;
+  height: 32px;
+  padding: 0 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: #0f172a;
+  background-color: #ffffff;
+}
+
+.mra-branding-native-picker {
+  width: 34px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background-color: #ffffff;
+  cursor: pointer;
+}
+
+.mra-branding-assets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.mra-branding-asset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.mra-branding-asset-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mra-branding-asset-head strong {
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+
+.mra-branding-asset-head span {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.mra-branding-asset-preview {
+  height: 76px;
+  border-radius: 10px;
+  border: 1px dashed #cbd5e1;
+  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  overflow: hidden;
+}
+
+.mra-branding-asset-preview img {
+  max-height: 58px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.mra-branding-asset-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .mra-branding-assets-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .mra-fleet-empty-card {
   text-align: center;
   padding: 2.25rem 1.25rem;

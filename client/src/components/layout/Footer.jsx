@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { API_ROOT } from "../../utils/apiBase";
+import { useBranding } from "../../context/BrandingContext";
 
 const QUICK_LINKS = [
   { label: "Home", to: "/", end: true },
@@ -66,6 +67,7 @@ const SOCIAL_LINKS = [
 ];
 
 export default function Footer() {
+  const { branding } = useBranding();
   const [email, setEmail] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -230,7 +232,10 @@ export default function Footer() {
       </div>
 
       <div className="mr-footer-bottom">
-        <span>© {new Date().getFullYear()} MotoRide | Designed and developed by Vibrantick Infotech Solutions.</span>
+        <span>
+          {branding?.footerText ||
+            `© ${new Date().getFullYear()} MotoRide | Designed and developed by Vibrantick Infotech Solutions.`}
+        </span>
         <span className="mr-footer-bottom-meta">
           <span>Two-Wheeler Rentals</span>
           <span>•</span>

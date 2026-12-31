@@ -7,6 +7,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { BookingProvider } from "./context/BookingContext";
+import { BrandingProvider } from "./context/BrandingContext";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminLoginPage from "./pages/AdminLoginPage";
 
@@ -72,11 +73,13 @@ function AdminAppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <BookingProvider>
-          <AdminAppRoutes />
-        </BookingProvider>
-      </AuthProvider>
+      <BrandingProvider>
+        <AuthProvider>
+          <BookingProvider>
+            <AdminAppRoutes />
+          </BookingProvider>
+        </AuthProvider>
+      </BrandingProvider>
     </BrowserRouter>
   );
 }

@@ -14,6 +14,9 @@ const contactRoutes = require("./routes/contactRoutes");
 const { seedVehiclesIfEmpty } = require("./seedVehicles");
 const { ensureAdminExists } = require("./seedAdmin");
 const Settings = require("./models/Settings");
+const BrandingSetting = require("./models/BrandingSetting");
+const AuditLog = require("./models/AuditLog");
+const { protect, adminOnly } = require("./middleware/authMiddleware");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -89,6 +92,122 @@ app.get("/api/settings/public", async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 });
+app.get("/api/settings/branding", async (req, res) => {
+  try {
+    const doc = await BrandingSetting.findOne({ key: "branding" }).lean();
+    const defaults = BrandingSetting.BRANDING_DEFAULTS;
+    res.json({
+      success: true,
+      branding: {
+        primaryColor: doc?.primaryColor || defaults.primaryColor,
+        secondaryColor: doc?.secondaryColor || defaults.secondaryColor,
+        successColor: doc?.successColor || defaults.successColor,
+        warningColor: doc?.warningColor || defaults.warningColor,
+        dangerColor: doc?.dangerColor || defaults.dangerColor,
+        logoUrl: doc?.logoUrl || "",
+        faviconUrl: doc?.faviconUrl || "",
+        sidebarStyle: doc?.sidebarStyle || defaults.sidebarStyle,
+        loginBackground: doc?.loginBackground || defaults.loginBackground,
+        footerText: doc?.footerText || defaults.footerText,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.put("/api/settings/branding", protect, adminOnly, async (req, res) => {
+  try {
+    const defaults = BrandingSetting.BRANDING_DEFAULTS;
+    const body = req.body || {};
+    const hexRe = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    const colorFields = [
+      "primaryColor",
+      "secondaryColor",
+      "successColor",
+      "warningColor",
+      "dangerColor",
+    ];
+    const updates = {};
+
+    for (const field of colorFields) {
+      if (body[field] !== undefined) {
+        const val = String(body[field] || "").trim();
+        if (!hexRe.test(val)) {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be a valid hex color (e.g. #16a34a).`,
+          });
+        }
+        updates[field] = val;
+      }
+    }
+
+    if (body.sidebarStyle !== undefined) {
+      const style = String(body.sidebarStyle).trim();
+      if (!["default", "compact", "minimal"].includes(style)) {
+        return res.status(400).json({ success: false, message: "Invalid sidebarStyle." });
+      }
+      updates.sidebarStyle = style;
+    }
+
+    if (body.loginBackground !== undefined) {
+      const bg = String(body.loginBackground).trim();
+      if (!["gradient", "solid", "image"].includes(bg)) {
+        return res.status(400).json({ success: false, message: "Invalid loginBackground." });
+      }
+      updates.loginBackground = bg;
+    }
+
+    if (body.logoUrl !== undefined) {
+      updates.logoUrl = body.logoUrl === null ? "" : String(body.logoUrl).trim();
+    }
+    if (body.faviconUrl !== undefined) {
+      updates.faviconUrl = body.faviconUrl === null ? "" : String(body.faviconUrl).trim();
+    }
+    if (body.footerText !== undefined) {
+      const text = String(body.footerText || "").trim();
+      updates.footerText = text || defaults.footerText;
+    }
+
+    updates.updatedBy = req.user?.name || req.user?.email || "Admin";
+
+    const doc = await BrandingSetting.findOneAndUpdate(
+      { key: "branding" },
+      { $set: updates, $setOnInsert: { key: "branding" } },
+      { new: true, upsert: true, runValidators: true }
+    ).lean();
+
+    await AuditLog.create({
+      actor: req.user?.name || req.user?.email || "Admin",
+      actorRole: req.user?.role || "admin",
+      category: "Settings",
+      action: "Updated platform branding",
+      targetId: "branding",
+      details: `Primary: ${doc.primaryColor}, Sidebar: ${doc.sidebarStyle}`,
+    }).catch(() => {});
+
+    return res.json({
+      success: true,
+      message: "Branding settings saved.",
+      branding: {
+        primaryColor: doc.primaryColor || defaults.primaryColor,
+        secondaryColor: doc.secondaryColor || defaults.secondaryColor,
+        successColor: doc.successColor || defaults.successColor,
+        warningColor: doc.warningColor || defaults.warningColor,
+        dangerColor: doc.dangerColor || defaults.dangerColor,
+        logoUrl: doc.logoUrl || "",
+        faviconUrl: doc.faviconUrl || "",
+        sidebarStyle: doc.sidebarStyle || defaults.sidebarStyle,
+        loginBackground: doc.loginBackground || defaults.loginBackground,
+        footerText: doc.footerText || defaults.footerText,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/admin", adminUserRoutes);

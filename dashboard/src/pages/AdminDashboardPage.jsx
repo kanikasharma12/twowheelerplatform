@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
+import { useBranding } from "../context/BrandingContext";
 import { API_ROOT } from "../utils/apiBase";
 import AdminOverviewTab from "../components/admin/AdminOverviewTab";
 import AdminUsersKycTab from "../components/admin/AdminUsersKycTab";
@@ -268,6 +269,7 @@ const PAGE_SIZES = [10, 25, 50];
 
 export default function AdminDashboardPage() {
   const { staffUser, staffToken, logoutStaff, users, refreshUsers } = useAuth();
+  const { branding } = useBranding();
   const bookingCtx = useBooking();
   const location = useLocation();
   const navigate = useNavigate();
@@ -456,25 +458,37 @@ export default function AdminDashboardPage() {
         />
       )}
       {/* Dark Emerald Left Sidebar (#0A1914) */}
-      <aside className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}${sidebarCollapsed ? " is-collapsed" : ""}`}>
+      <aside
+        className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}${
+          sidebarCollapsed ? " is-collapsed" : ""
+        }${branding.sidebarStyle && branding.sidebarStyle !== "default" ? ` is-style-${branding.sidebarStyle}` : ""}`}
+      >
         <div className="mr-adm-brand">
           <div className="mr-adm-brand-left">
             <span className="mr-adm-brand-ico" aria-hidden="true">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 28 28"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="7" cy="19.5" r="3.5" />
-                <circle cx="21" cy="19.5" r="3.5" />
-                <path d="M10.5 19.5h7" />
-                <path d="M14 19.5v-8l4.5-3.5H21" />
-              </svg>
+              {branding.logoUrl ? (
+                <img
+                  src={branding.logoUrl}
+                  alt="MotoRide"
+                  style={{ width: "26px", height: "26px", objectFit: "contain", borderRadius: "6px" }}
+                />
+              ) : (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="7" cy="19.5" r="3.5" />
+                  <circle cx="21" cy="19.5" r="3.5" />
+                  <path d="M10.5 19.5h7" />
+                  <path d="M14 19.5v-8l4.5-3.5H21" />
+                </svg>
+              )}
             </span>
             {!sidebarCollapsed && (
               <div style={{ minWidth: 0 }}>
@@ -1219,7 +1233,7 @@ export default function AdminDashboardPage() {
         <InvoiceModal />
 
         <footer className="mr-adm-footer">
-          © 2026 Powered by Vibrantick Infotech Solutions | All rights reserved.
+          {branding.footerText || "© 2026 Powered by Vibrantick Infotech Solutions | All rights reserved."}
         </footer>
       </main>
     </div>

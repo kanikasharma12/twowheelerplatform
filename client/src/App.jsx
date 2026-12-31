@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { BookingProvider } from "./context/BookingContext";
+import { BrandingProvider } from "./context/BrandingContext";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import HomePage from "./pages/HomePage";
@@ -156,11 +157,13 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <BookingProvider>
-          <AppShell />
-        </BookingProvider>
-      </AuthProvider>
+      <BrandingProvider>
+        <AuthProvider>
+          <BookingProvider>
+            <AppShell />
+          </BookingProvider>
+        </AuthProvider>
+      </BrandingProvider>
     </BrowserRouter>
   );
 }

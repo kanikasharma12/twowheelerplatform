@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { DEFAULT_BRANDING, useBranding } from "../../context/BrandingContext";
 import { API_ROOT } from "../../utils/apiBase";
 import { recordAdminAudit } from "../../utils/auditLog";
 
@@ -94,6 +95,7 @@ const SETTINGS_TABS = [
   { id: "location", label: "Hub & Location" },
   { id: "general", label: "General" },
   { id: "rental", label: "Rental & KYC" },
+  { id: "branding", label: "Branding" },
   { id: "preferences", label: "Preferences" },
 ];
 
@@ -176,6 +178,16 @@ function renderTabIcon(tabId) {
           <path d="m9 12 2 2 4-4" />
         </svg>
       );
+    case "branding":
+      return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+          <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+          <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+          <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+        </svg>
+      );
     default:
       return (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -192,10 +204,18 @@ function renderTabIcon(tabId) {
 
 export default function AdminSettingsTab() {
   const { staffUser, staffToken, logoutStaff, updateStaffSessionProfile } = useAuth();
+  const { branding, applyBranding } = useBranding();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [savedSnapshot, setSavedSnapshot] = useState(() => loadCachedSettings(staffUser));
   const [form, setForm] = useState(() => loadCachedSettings(staffUser));
+  const [brandingForm, setBrandingForm] = useState(() => ({ ...DEFAULT_BRANDING, ...branding }));
+  const logoInputRef = useRef(null);
+  const faviconInputRef = useRef(null);
+
+  useEffect(() => {
+    setBrandingForm({ ...DEFAULT_BRANDING, ...branding });
+  }, [branding]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [geoLoading, setGeoLoading] = useState(false);
@@ -511,6 +531,41 @@ export default function AdminSettingsTab() {
       return;
     }
 
+    if (activeTab === "branding") {
+      try {
+        const response = await fetch(`${API_ROOT}/settings/branding`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${staffToken}`,
+          },
+          body: JSON.stringify(brandingForm),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data?.message || `Failed to save branding (HTTP ${response.status})`);
+        }
+        const saved = data?.branding || brandingForm;
+        applyBranding(saved);
+        setBrandingForm({ ...DEFAULT_BRANDING, ...saved });
+        setFeedback({ type: "success", text: "Branding settings saved and applied." });
+        recordAdminAudit({
+          actor: staffUser?.name || "System Admin",
+          category: "Settings",
+          action: "Updated platform branding",
+          details: `Primary: ${saved.primaryColor}, Sidebar: ${saved.sidebarStyle}`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not save branding settings.",
+        });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const groupKeys = TAB_KEYS[activeTab] || BACKEND_KEYS;
     const groupPayload = {};
     for (const key of groupKeys) {
@@ -638,6 +693,11 @@ export default function AdminSettingsTab() {
       title: "Rental & KYC Defaults",
       subtitle: "Set default pricing baselines, KYC enforcement, and booking buffer rules.",
       saveLabel: "Save Changes",
+    },
+    branding: {
+      title: "Branding",
+      subtitle: "Colors, logo & theme applied across the MotoRide platform.",
+      saveLabel: "Save Branding",
     },
     preferences: {
       title: "Preferences",
@@ -1227,6 +1287,206 @@ export default function AdminSettingsTab() {
                     value={form.whatsappSenderNote}
                     onChange={(e) => updateField("whatsappSenderNote", e.target.value)}
                     placeholder="e.g. MotoRide Official WhatsApp (+91 98765 43210)"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "branding" && (
+            <div className="mra-settings-fields">
+              <div className="mra-branding-section">
+                <h3 className="mr-adm-panel-title" style={{ fontSize: "0.95rem", marginBottom: "0.65rem" }}>
+                  Theme Colors
+                </h3>
+                <div className="mra-branding-color-list">
+                  {[
+                    ["primaryColor", "Primary Color"],
+                    ["secondaryColor", "Secondary Color"],
+                    ["successColor", "Success Color"],
+                    ["warningColor", "Warning Color"],
+                    ["dangerColor", "Danger Color"],
+                  ].map(([key, label]) => {
+                    const colorVal = brandingForm[key] || DEFAULT_BRANDING[key];
+                    return (
+                      <div key={key} className="mra-branding-color-row">
+                        <span className="mra-branding-color-label">{label}</span>
+                        <div className="mra-branding-color-controls">
+                          <span
+                            className="mra-branding-swatch"
+                            style={{ backgroundColor: colorVal }}
+                            aria-hidden="true"
+                          />
+                          <input
+                            type="text"
+                            className="mra-branding-hex-input"
+                            value={colorVal}
+                            maxLength={7}
+                            aria-label={`${label} hex value`}
+                            onChange={(e) =>
+                              setBrandingForm((prev) => ({ ...prev, [key]: e.target.value }))
+                            }
+                          />
+                          <input
+                            type="color"
+                            className="mra-branding-native-picker"
+                            value={/^#([0-9a-fA-F]{6})$/.test(colorVal) ? colorVal : DEFAULT_BRANDING[key]}
+                            aria-label={`Pick ${label}`}
+                            onChange={(e) =>
+                              setBrandingForm((prev) => ({ ...prev, [key]: e.target.value }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mra-branding-assets-grid">
+                <div className="mra-branding-asset-card">
+                  <div className="mra-branding-asset-head">
+                    <strong>MotoRide Logo</strong>
+                    <span>PNG, JPG, SVG (max 2 MB)</span>
+                  </div>
+                  <div className="mra-branding-asset-preview">
+                    {brandingForm.logoUrl ? (
+                      <img src={brandingForm.logoUrl} alt="MotoRide logo preview" />
+                    ) : (
+                      <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+                        Using default MotoRide mark
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 2 * 1024 * 1024) {
+                        setFeedback({ type: "error", text: "Logo file must be under 2 MB." });
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () =>
+                        setBrandingForm((prev) => ({ ...prev, logoUrl: String(reader.result || "") }));
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                  <div className="mra-branding-asset-actions">
+                    <button
+                      type="button"
+                      className="mr-adm-btn-secondary"
+                      onClick={() => logoInputRef.current?.click()}
+                    >
+                      Upload Logo
+                    </button>
+                    {brandingForm.logoUrl && (
+                      <button
+                        type="button"
+                        className="mr-adm-btn-secondary"
+                        onClick={() => setBrandingForm((prev) => ({ ...prev, logoUrl: "" }))}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mra-branding-asset-card">
+                  <div className="mra-branding-asset-head">
+                    <strong>Favicon</strong>
+                    <span>PNG, ICO, SVG (max 1 MB)</span>
+                  </div>
+                  <div className="mra-branding-asset-preview">
+                    {brandingForm.faviconUrl ? (
+                      <img src={brandingForm.faviconUrl} alt="Favicon preview" />
+                    ) : (
+                      <span className="mra-muted" style={{ fontSize: "0.78rem" }}>
+                        Using default MotoRide favicon
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    ref={faviconInputRef}
+                    type="file"
+                    accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/svg+xml"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 1024 * 1024) {
+                        setFeedback({ type: "error", text: "Favicon file must be under 1 MB." });
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () =>
+                        setBrandingForm((prev) => ({ ...prev, faviconUrl: String(reader.result || "") }));
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                  <div className="mra-branding-asset-actions">
+                    <button
+                      type="button"
+                      className="mr-adm-btn-secondary"
+                      onClick={() => faviconInputRef.current?.click()}
+                    >
+                      Upload Favicon
+                    </button>
+                    {brandingForm.faviconUrl && (
+                      <button
+                        type="button"
+                        className="mr-adm-btn-secondary"
+                        onClick={() => setBrandingForm((prev) => ({ ...prev, faviconUrl: "" }))}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mra-form-grid">
+                <label className="mra-field">
+                  <span>Sidebar Style</span>
+                  <select
+                    value={brandingForm.sidebarStyle}
+                    onChange={(e) =>
+                      setBrandingForm((prev) => ({ ...prev, sidebarStyle: e.target.value }))
+                    }
+                  >
+                    <option value="default">Default (Standard)</option>
+                    <option value="compact">Compact</option>
+                    <option value="minimal">Minimal</option>
+                  </select>
+                </label>
+
+                <label className="mra-field">
+                  <span>Login Page Background</span>
+                  <select
+                    value={brandingForm.loginBackground}
+                    onChange={(e) =>
+                      setBrandingForm((prev) => ({ ...prev, loginBackground: e.target.value }))
+                    }
+                  >
+                    <option value="gradient">Gradient (Emerald)</option>
+                    <option value="solid">Solid Clean</option>
+                    <option value="image">Fleet Image</option>
+                  </select>
+                </label>
+
+                <label className="mra-field mra-field--full">
+                  <span>Footer Text</span>
+                  <input
+                    type="text"
+                    value={brandingForm.footerText}
+                    onChange={(e) =>
+                      setBrandingForm((prev) => ({ ...prev, footerText: e.target.value }))
+                    }
+                    placeholder={DEFAULT_BRANDING.footerText}
                   />
                 </label>
               </div>

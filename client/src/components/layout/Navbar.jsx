@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
+import { useBranding } from "../../context/BrandingContext";
 import NotificationsDrawer from "./NotificationsDrawer";
 import "./Navbar.css";
 
@@ -26,6 +27,7 @@ const VEHICLE_CATEGORIES = [
 
 export default function Navbar() {
   const { user, isCustomerLoggedIn, logoutUser } = useAuth();
+  const { branding } = useBranding();
   const booking = useBooking() || {};
   const { unreadNotificationCount = 0, setSelectedCategory } = booking;
 
@@ -97,22 +99,30 @@ export default function Navbar() {
         {/* Left: MotoRide Two-Wheeler Logo */}
         <Link to="/" className="mr-navbar-logo">
           <span className="mr-navbar-logo-mark">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 28 28"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="7" cy="19.5" r="3.5" />
-              <circle cx="21" cy="19.5" r="3.5" />
-              <path d="M10.5 19.5h7" />
-              <path d="M14 19.5v-8l4.5-3.5H21" />
-            </svg>
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt="MotoRide"
+                style={{ width: "22px", height: "22px", objectFit: "contain", borderRadius: "4px" }}
+              />
+            ) : (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="7" cy="19.5" r="3.5" />
+                <circle cx="21" cy="19.5" r="3.5" />
+                <path d="M10.5 19.5h7" />
+                <path d="M14 19.5v-8l4.5-3.5H21" />
+              </svg>
+            )}
           </span>
           <span>
             Moto<span style={{ color: "#16A34A" }}>Ride</span>
