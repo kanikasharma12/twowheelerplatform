@@ -25,6 +25,7 @@ import CustomerLoginPage from "./pages/CustomerLoginPage";
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import FloatingSupportDock from "./components/common/FloatingSupportDock";
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -147,6 +148,7 @@ function AppShell() {
         </Routes>
       </main>
       {!isAdminRoute && <Footer />}
+      {!isAdminRoute && <FloatingSupportDock />}
     </div>
   );
 }

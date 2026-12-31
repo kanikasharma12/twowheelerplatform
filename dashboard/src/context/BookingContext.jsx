@@ -141,60 +141,6 @@ const INITIAL_COUPONS = [
   },
 ];
 
-const INITIAL_SUPPORT_TICKETS = [
-  {
-    id: "TKT-301",
-    rideId: "BKG-9002",
-    customerName: "Priya Nair",
-    category: "Deposit & Late Fee Dispute",
-    subject: "Clarification on 15-min grace period",
-    description: "Returned vehicle at Railway Station hub; requesting verification of return timestamp.",
-    priority: "High",
-    status: "Open",
-    messages: [
-      {
-        id: "MSG-TKT-301-1",
-        author: "Priya Nair",
-        role: "customer",
-        text: "Please verify the return timestamp and explain the 15-minute grace period.",
-        createdAt: "2026-12-02 09:45 AM",
-      },
-    ],
-    resolutionNote: "",
-    refundAdjustment: 0,
-    createdAt: "2026-12-02 09:45 AM",
-  },
-  {
-    id: "TKT-302",
-    rideId: "BKG-9001",
-    customerName: "Aarav Sharma",
-    category: "Handover & Helmet",
-    subject: "Requesting extra pillion helmet at hub",
-    description: "Added 1 helmet in checkout, need confirmation of M-size availability at Sector 17 / Elante.",
-    priority: "Normal",
-    status: "In Progress",
-    messages: [
-      {
-        id: "MSG-TKT-302-1",
-        author: "Aarav Sharma",
-        role: "customer",
-        text: "Could you confirm if an M-size pillion helmet is available?",
-        createdAt: "2026-12-02 09:50 AM",
-      },
-      {
-        id: "MSG-TKT-302-2",
-        author: "Fleet Manager",
-        role: "admin",
-        text: "We are checking availability at the Sector 17 and Elante hubs.",
-        createdAt: "2026-12-02 10:00 AM",
-      },
-    ],
-    resolutionNote: "Assigned to Fleet Manager at Elante Mall Mobility Hub.",
-    refundAdjustment: 0,
-    createdAt: "2026-12-02 09:50 AM",
-  },
-];
-
 const INITIAL_AUDIT_LOGS = [
   {
     id: "AUD-101",
@@ -415,6 +361,7 @@ export function BookingProvider({ children }) {
   const [vehicles, setVehicles] = useState([]);
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [supportLoading, setSupportLoading] = useState(true);
   const [apiError, setApiError] = useState("");
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [selectedHubId, setSelectedHubId] = useState(HUB_LOCATIONS[0].id);
@@ -434,7 +381,7 @@ export function BookingProvider({ children }) {
   const [rides, setRides] = useState([]);
   const [activeInvoiceRide, setActiveInvoiceRide] = useState(null);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-  const [supportTickets, setSupportTickets] = useState(INITIAL_SUPPORT_TICKETS);
+  const [supportTickets, setSupportTickets] = useState([]);
   const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
 
   const [userLocation, setUserLocation] = useState(null);
@@ -529,14 +476,21 @@ export function BookingProvider({ children }) {
   }, []);
 
   const refreshSupportTickets = useCallback(async () => {
-    if (!isStaffLoggedIn || !staffToken) return;
+    if (!isStaffLoggedIn || !staffToken) {
+      setSupportLoading(false);
+      return;
+    }
+    setSupportLoading(true);
     try {
       const data = await adminFetch("/admin/support");
       if (Array.isArray(data?.tickets)) {
         setSupportTickets(data.tickets.map(normalizeSupportTicket).filter(Boolean));
       }
+      setApiError("");
     } catch (err) {
       setApiError(err instanceof Error ? err.message : "Failed to load support tickets.");
+    } finally {
+      setSupportLoading(false);
     }
   }, [adminFetch, isStaffLoggedIn, staffToken, normalizeSupportTicket]);
 
@@ -2229,9 +2183,11 @@ export function BookingProvider({ children }) {
         vehicles,
         vehiclesLoading,
         bookingsLoading,
+        supportLoading,
         apiError,
         refreshVehicles,
         refreshBookings,
+        refreshSupportTickets,
         selectedVehicle,
         setSelectedVehicle,
         toggleVehicleAvailability,

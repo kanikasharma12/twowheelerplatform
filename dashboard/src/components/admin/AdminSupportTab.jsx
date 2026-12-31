@@ -30,6 +30,9 @@ export default function AdminSupportTab() {
   const {
     rides,
     supportTickets,
+    supportLoading,
+    apiError,
+    refreshSupportTickets,
     createSupportTicket,
     replySupportTicket,
     updateSupportTicket,
@@ -168,6 +171,29 @@ export default function AdminSupportTab() {
     <div className="mra-stack">
       {message && <div className="mra-success" role="status">{message}</div>}
       {error && !selectedId && !createModalOpen && <div className="mra-error" role="alert">{error}</div>}
+      {apiError && (
+        <div
+          className="mra-error"
+          role="alert"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}
+        >
+          <span>{apiError}</span>
+          {refreshSupportTickets && (
+            <button
+              type="button"
+              className="mr-adm-btn-secondary"
+              onClick={() => refreshSupportTickets()}
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+      {supportLoading && supportTickets.length === 0 && (
+        <div className="mr-adm-table-sub" role="status" style={{ padding: "0.25rem 0" }}>
+          Loading support tickets from server...
+        </div>
+      )}
 
       <section className="mr-adm-panel">
         <div
@@ -273,8 +299,22 @@ export default function AdminSupportTab() {
               </tr>
             </thead>
             <tbody>
-              {paginatedTickets.length === 0 ? (
-                <tr><td className="mr-adm-empty-row" colSpan={5}>No tickets match the selected filters.</td></tr>
+              {supportLoading && supportTickets.length === 0 ? (
+                <tr>
+                  <td className="mr-adm-empty-row" colSpan={5}>
+                    Loading support tickets...
+                  </td>
+                </tr>
+              ) : paginatedTickets.length === 0 ? (
+                <tr>
+                  <td className="mr-adm-empty-row" colSpan={5}>
+                    {apiError
+                      ? "Could not load support tickets from server."
+                      : supportTickets.length === 0
+                      ? "No support tickets found yet."
+                      : "No tickets match the selected filters."}
+                  </td>
+                </tr>
               ) : (
                 paginatedTickets.map((ticket) => (
                   <tr
