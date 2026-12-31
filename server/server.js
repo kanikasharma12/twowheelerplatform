@@ -94,6 +94,9 @@ app.get("/api/settings/public", async (req, res) => {
 });
 app.get("/api/settings/branding", async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.set("Pragma", "no-cache");
+    res.set("Expires", "0");
     const doc = await BrandingSetting.findOne({ key: "branding" }).lean();
     const defaults = BrandingSetting.BRANDING_DEFAULTS;
     res.json({
@@ -109,6 +112,7 @@ app.get("/api/settings/branding", async (req, res) => {
         sidebarStyle: doc?.sidebarStyle || defaults.sidebarStyle,
         loginBackground: doc?.loginBackground || defaults.loginBackground,
         footerText: doc?.footerText || defaults.footerText,
+        updatedAt: doc?.updatedAt || null,
       },
     });
   } catch (error) {

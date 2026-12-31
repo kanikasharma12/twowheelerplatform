@@ -22,6 +22,7 @@ const serializeUser = (user) => ({
   name: user.name,
   email: user.email,
   phone: user.phone,
+  avatar: user.avatar || "",
   drivingLicenseNumber: user.drivingLicenseNumber || "",
   dlFrontFile: user.dlFrontFile || "",
   dlBackFile: user.dlBackFile || "",

@@ -237,7 +237,7 @@ export default function AdminLoginPage() {
         </div>
 
         <div className="mr-admin-left-footer">
-          Operated by MotoRide India Ops • v2.4.0
+          {branding?.footerText || "© 2026 Powered by Vibrantick Infotech Solutions | All rights reserved."}
         </div>
       </aside>
 

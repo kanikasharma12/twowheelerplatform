@@ -507,7 +507,7 @@ router.post("/settings/reset", protect, adminOnly, async (req, res) => {
 // Admin: Update current admin profile (name & phone; email & role remain read-only)
 router.put("/account/profile", protect, adminOnly, async (req, res) => {
   try {
-    const { name, phone } = req.body || {};
+    const { name, phone, avatar } = req.body || {};
     const adminUser = await User.findById(req.user._id);
     if (!adminUser) {
       return res.status(404).json({ success: false, message: "Admin user not found" });
@@ -517,6 +517,9 @@ router.put("/account/profile", protect, adminOnly, async (req, res) => {
     }
     if (typeof phone === "string" && phone.trim()) {
       adminUser.phone = phone.trim();
+    }
+    if (typeof avatar === "string") {
+      adminUser.avatar = avatar.trim();
     }
     await adminUser.save();
 
@@ -528,6 +531,7 @@ router.put("/account/profile", protect, adminOnly, async (req, res) => {
         name: adminUser.name,
         email: adminUser.email,
         phone: adminUser.phone,
+        avatar: adminUser.avatar || "",
         role: adminUser.role,
       },
     });
