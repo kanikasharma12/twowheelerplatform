@@ -49,7 +49,7 @@ const ALL_TABS = [
   },
   {
     id: "users",
-    section: "ADMIN PANEL",
+    section: "SUPPORT & SYSTEM",
     label: "User Management",
     headerTitle: "Users & KYC Verification",
     headerSub: "Approve driving licences, inspect documents, and manage rider profiles",
@@ -57,7 +57,7 @@ const ALL_TABS = [
   },
   {
     id: "vehicles",
-    section: "ADMIN PANEL",
+    section: "FLEET & OPERATIONS",
     label: "Vehicle Management",
     headerTitle: "Vehicle Management",
     headerSub: "Manage vehicle details, registration documents, insurance, and photos",
@@ -65,7 +65,7 @@ const ALL_TABS = [
   },
   {
     id: "pricing",
-    section: "ADMIN PANEL",
+    section: "FLEET & OPERATIONS",
     label: "Pricing Management",
     headerTitle: "Pricing Management",
     headerSub: "Configure hourly and daily rates, late fees, and security deposits",
@@ -73,7 +73,7 @@ const ALL_TABS = [
   },
   {
     id: "bookings",
-    section: "ADMIN PANEL",
+    section: "BOOKINGS & FINANCE",
     label: "Booking Management",
     headerTitle: "Booking Management",
     headerSub: "Booking operations and ride lifecycle tools",
@@ -81,7 +81,7 @@ const ALL_TABS = [
   },
   {
     id: "fleet",
-    section: "ADMIN PANEL",
+    section: "FLEET & OPERATIONS",
     label: "Fleet Management",
     headerTitle: "Fleet Management",
     headerSub: "Manage availability, handover and return inspections, and maintenance",
@@ -89,7 +89,7 @@ const ALL_TABS = [
   },
   {
     id: "payments",
-    section: "ADMIN PANEL",
+    section: "BOOKINGS & FINANCE",
     label: "Payment Management",
     headerTitle: "Payment Management",
     headerSub: "Track rental payments, refunds, invoices, and deposit settlements",
@@ -97,7 +97,7 @@ const ALL_TABS = [
   },
   {
     id: "coupons",
-    section: "ADMIN PANEL",
+    section: "BOOKINGS & FINANCE",
     label: "Coupon Management",
     headerTitle: "Coupon Management",
     headerSub: "Create offers, manage validity and usage, and control activation",
@@ -105,7 +105,7 @@ const ALL_TABS = [
   },
   {
     id: "reports",
-    section: "ADMIN PANEL",
+    section: "BOOKINGS & FINANCE",
     label: "Reports",
     headerTitle: "Reports",
     headerSub: "Explore revenue, fleet utilisation, and customer analytics",
@@ -113,7 +113,7 @@ const ALL_TABS = [
   },
   {
     id: "support",
-    section: "ADMIN PANEL",
+    section: "SUPPORT & SYSTEM",
     label: "Support",
     headerTitle: "Support",
     headerSub: "Manage customer complaints, payment disputes, and support replies",
@@ -121,7 +121,7 @@ const ALL_TABS = [
   },
   {
     id: "audit-logs",
-    section: "ADMIN PANEL",
+    section: "SUPPORT & SYSTEM",
     label: "Audit Logs",
     headerTitle: "Audit Logs",
     headerSub: "Read-only session activity trail and loaded booking change history",
@@ -129,7 +129,7 @@ const ALL_TABS = [
   },
   {
     id: "settings",
-    section: "ADMIN PANEL",
+    section: "SUPPORT & SYSTEM",
     label: "Settings",
     headerTitle: "Platform Settings",
     headerSub: "Manage brand details, rental pricing defaults, support contacts, and admin security",
@@ -344,32 +344,43 @@ export default function AdminDashboardPage() {
       )}
       {/* Dark Emerald Left Sidebar (#0A1914) */}
       <aside className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}`}>
-        <div className="mr-adm-sb-top">
-          <div className="mr-adm-brand" style={{ justifyContent: "space-between" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", minWidth: 0 }}>
-              <span className="mr-adm-brand-ico" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="5.5" cy="17.5" r="3.25" />
-                  <circle cx="18.5" cy="17.5" r="3.25" />
-                  <path d="M9 17.5h6l-1.8-6.5H9.5" />
-                  <path d="M13.5 11h3.5l1.5 6.5" />
-                </svg>
-              </span>
-              <div>
-                <div className="mr-adm-brand-title">MotoRide Admin</div>
-                <div className="mr-adm-brand-sub">Operations Panel</div>
+        <div className="mr-adm-brand" style={{ justifyContent: "space-between", flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", minWidth: 0 }}>
+            <span className="mr-adm-brand-ico" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="7" cy="19.5" r="3.5" />
+                <circle cx="21" cy="19.5" r="3.5" />
+                <path d="M10.5 19.5h7" />
+                <path d="M14 19.5v-8l4.5-3.5H21" />
+              </svg>
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="mr-adm-brand-title">
+                Moto<span style={{ color: "#4ade80" }}>Ride</span>
               </div>
+              <div className="mr-adm-brand-sub">Admin Operations</div>
             </div>
-            <button
-              type="button"
-              className="mr-adm-sb-close"
-              aria-label="Close navigation drawer"
-              onClick={() => setSidebarOpen(false)}
-            >
-              ×
-            </button>
           </div>
+          <button
+            type="button"
+            className="mr-adm-sb-close"
+            aria-label="Close navigation drawer"
+            onClick={() => setSidebarOpen(false)}
+          >
+            ×
+          </button>
+        </div>
 
+        <div className="mr-adm-sb-top">
           {groupedSections.map((sectionName) => (
             <div key={sectionName} className="mr-adm-nav-group">
               <div className="mr-adm-nav-heading">{sectionName}</div>

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
+import {
+  handleVehicleImageError,
+  resolveVehicleImageSrc,
+} from "../../utils/vehicleImageFallback";
 
 const DOCUMENT_TYPES = [
   ["rc", "RC document"],
@@ -275,13 +279,12 @@ export default function AdminVehiclesTab() {
 
           return (
           <article className="mr-adm-panel mra-vehicle-card" key={vehicle.id}>
-            {vehicle.photos?.[0]?.dataUrl || vehicle.image ? (
-              <img
-                className="mra-vehicle-image"
-                src={vehicle.photos?.[0]?.dataUrl || vehicle.image}
-                alt={vehicle.name}
-              />
-            ) : null}
+            <img
+              className="mra-vehicle-image"
+              src={resolveVehicleImageSrc(vehicle.photos?.[0]?.dataUrl || vehicle.image)}
+              alt={vehicle.name}
+              onError={handleVehicleImageError}
+            />
             <div className="mra-panel-heading">
               <div>
                 <h2 className="mr-adm-panel-title">{vehicle.name}</h2>
@@ -771,7 +774,12 @@ export default function AdminVehiclesTab() {
                   </h4>
                   <div className="mra-photo-strip">
                     {viewTarget.photos.map((photo, index) => (
-                      <img src={photo.dataUrl} alt={`${viewTarget.name} photo ${index + 1}`} key={`${photo.name}-${index}`} />
+                      <img
+                        src={resolveVehicleImageSrc(photo.dataUrl)}
+                        alt={`${viewTarget.name} photo ${index + 1}`}
+                        key={`${photo.name}-${index}`}
+                        onError={handleVehicleImageError}
+                      />
                     ))}
                   </div>
                 </div>

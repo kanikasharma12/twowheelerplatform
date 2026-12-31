@@ -6,6 +6,7 @@
  */
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
+import AdminOverviewCharts from "./AdminOverviewCharts";
 
 function getTimelineDotClass(action = "") {
   const act = String(action).toUpperCase();
@@ -250,6 +251,13 @@ export default function AdminOverviewTab({ dateWindow = "all", onNavigateTab }) 
           </div>
         </article>
       </div>
+
+      {/* Charts Row: Revenue Trend + Booking/Fleet Breakdown */}
+      <AdminOverviewCharts
+        scopedRides={scopedRides}
+        activeFleet={activeFleet}
+        periodScopeLabel={periodScopeLabel}
+      />
 
       {/* Middle Row: Attention Queue + Recent Audit Trail */}
       <div className="mr-adm-mid-grid">
