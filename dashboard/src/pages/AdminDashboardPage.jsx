@@ -38,22 +38,21 @@ const PUBLIC_SITE_URL =
   import.meta.env.VITE_CLIENT_URL ||
   (import.meta.env.DEV ? "http://localhost:5173" : "https://twowheelerplatformwp.vercel.app");
 
+const SECTION_ORDER = [
+  "MAIN",
+  "FLEET & OPERATIONS",
+  "BOOKINGS & FINANCE",
+  "SUPPORT & SYSTEM",
+];
+
 const ALL_TABS = [
   {
     id: "overview",
     section: "MAIN",
     label: "Dashboard",
-    headerTitle: "Operations Dashboard",
+    headerTitle: "Command Center",
     headerSub: "Real-time fleet, KYC, and booking overview",
     roles: ["admin", "fleet", "support"],
-  },
-  {
-    id: "users",
-    section: "SUPPORT & SYSTEM",
-    label: "User Management",
-    headerTitle: "Users & KYC Verification",
-    headerSub: "Approve driving licences, inspect documents, and manage rider profiles",
-    roles: ["admin", "support"],
   },
   {
     id: "vehicles",
@@ -72,20 +71,20 @@ const ALL_TABS = [
     roles: ["admin"],
   },
   {
-    id: "bookings",
-    section: "BOOKINGS & FINANCE",
-    label: "Booking Management",
-    headerTitle: "Booking Management",
-    headerSub: "Booking operations and ride lifecycle tools",
-    roles: ["admin", "support"],
-  },
-  {
     id: "fleet",
     section: "FLEET & OPERATIONS",
     label: "Fleet Management",
     headerTitle: "Fleet Management",
     headerSub: "Manage availability, handover and return inspections, and maintenance",
     roles: ["admin", "fleet"],
+  },
+  {
+    id: "bookings",
+    section: "BOOKINGS & FINANCE",
+    label: "Booking Management",
+    headerTitle: "Booking Management",
+    headerSub: "Booking operations and ride lifecycle tools",
+    roles: ["admin", "support"],
   },
   {
     id: "payments",
@@ -110,6 +109,14 @@ const ALL_TABS = [
     headerTitle: "Reports",
     headerSub: "Explore revenue, fleet utilisation, and customer analytics",
     roles: ["admin"],
+  },
+  {
+    id: "users",
+    section: "SUPPORT & SYSTEM",
+    label: "User Management",
+    headerTitle: "Users & KYC Verification",
+    headerSub: "Approve driving licences, inspect documents, and manage rider profiles",
+    roles: ["admin", "support"],
   },
   {
     id: "support",
@@ -259,7 +266,7 @@ function getTabFromPath(pathname) {
 const PAGE_SIZES = [10, 25, 50];
 
 export default function AdminDashboardPage() {
-  const { staffUser, logoutStaff, users } = useAuth();
+  const { staffUser, logoutStaff, users, refreshUsers } = useAuth();
   const bookingCtx = useBooking();
   const location = useLocation();
   const navigate = useNavigate();
@@ -272,6 +279,8 @@ export default function AdminDashboardPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedRow, setSelectedRow] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -295,7 +304,9 @@ export default function AdminDashboardPage() {
     : visibleTabs[0]?.id || "overview";
 
   const currentTabObj = visibleTabs.find((t) => t.id === effectiveTab) || visibleTabs[0];
-  const groupedSections = [...new Set(visibleTabs.map((t) => t.section))];
+  const groupedSections = SECTION_ORDER.filter((section) =>
+    visibleTabs.some((t) => t.section === section)
+  );
 
   const customerRows = useMemo(() => {
     const records = buildAdminCustomerRecords(users, bookingCtx?.rides);
@@ -326,6 +337,21 @@ export default function AdminDashboardPage() {
     navigate("/login");
   };
 
+  const handleRefreshDashboard = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.allSettled([
+        bookingCtx?.refreshVehicles?.(),
+        bookingCtx?.refreshBookings?.(),
+        bookingCtx?.refreshSupportTickets?.(),
+        refreshUsers?.(),
+      ]);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const staffName = staffUser?.name || "Admin Lead";
   const staffInitials = getInitials(staffName);
 
@@ -343,9 +369,9 @@ export default function AdminDashboardPage() {
         />
       )}
       {/* Dark Emerald Left Sidebar (#0A1914) */}
-      <aside className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}`}>
-        <div className="mr-adm-brand" style={{ justifyContent: "space-between", flexShrink: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", minWidth: 0 }}>
+      <aside className={`mr-adm-sidebar${sidebarOpen ? " is-open" : ""}${sidebarCollapsed ? " is-collapsed" : ""}`}>
+        <div className="mr-adm-brand">
+          <div className="mr-adm-brand-left">
             <span className="mr-adm-brand-ico" aria-hidden="true">
               <svg
                 width="20"
@@ -363,13 +389,30 @@ export default function AdminDashboardPage() {
                 <path d="M14 19.5v-8l4.5-3.5H21" />
               </svg>
             </span>
-            <div style={{ minWidth: 0 }}>
-              <div className="mr-adm-brand-title">
-                Moto<span style={{ color: "#4ade80" }}>Ride</span>
+            {!sidebarCollapsed && (
+              <div style={{ minWidth: 0 }}>
+                <div className="mr-adm-brand-title">
+                  Moto<span style={{ color: "#4ade80" }}>Ride</span>
+                </div>
+                <div className="mr-adm-brand-sub">Admin Operations</div>
               </div>
-              <div className="mr-adm-brand-sub">Admin Operations</div>
-            </div>
+            )}
           </div>
+          <button
+            type="button"
+            className="mr-adm-sb-collapse-btn"
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {sidebarCollapsed ? (
+                <polyline points="9 18 15 12 9 6" />
+              ) : (
+                <polyline points="15 18 9 12 15 6" />
+              )}
+            </svg>
+          </button>
           <button
             type="button"
             className="mr-adm-sb-close"
@@ -394,9 +437,11 @@ export default function AdminDashboardPage() {
                       type="button"
                       onClick={() => handleSelectTab(tab.id)}
                       className={`mr-adm-nav-btn ${isActive ? "is-active" : ""}`}
+                      title={sidebarCollapsed ? tab.label : undefined}
+                      aria-label={tab.label}
                     >
                       {renderNavIcon(tab.id)}
-                      <span>{tab.label}</span>
+                      {!sidebarCollapsed && <span>{tab.label}</span>}
                     </button>
                   );
                 })}
@@ -405,27 +450,30 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="mr-adm-sb-bottom">
-          <div className="mr-adm-profile">
+          <div className="mr-adm-profile" title={sidebarCollapsed ? `${staffName} • ${activeRole.toUpperCase()}` : undefined}>
             <span className="mr-adm-avatar" aria-hidden="true">
               {staffInitials}
             </span>
-            <div style={{ minWidth: 0 }}>
-              <div className="mr-adm-profile-name">
-                {staffName} • {activeRole.toUpperCase()}
+            {!sidebarCollapsed && (
+              <div style={{ minWidth: 0 }}>
+                <div className="mr-adm-profile-name">
+                  {staffName} • {activeRole.toUpperCase()}
+                </div>
+                <div className="mr-adm-profile-role">
+                  {staffUser?.email || "admin@motoride.in"}
+                </div>
               </div>
-              <div className="mr-adm-profile-role">
-                {staffUser?.email || "admin@motoride.in"}
-              </div>
-            </div>
+            )}
           </div>
 
           <button
             type="button"
             aria-label="Logout"
+            title={sidebarCollapsed ? "Logout" : undefined}
             onClick={handleLogout}
             className="mr-adm-logout-btn"
           >
-            Logout
+            {sidebarCollapsed ? "⏻" : "Logout"}
           </button>
 
           <a
@@ -433,15 +481,17 @@ export default function AdminDashboardPage() {
             target="_blank"
             rel="noopener noreferrer"
             className="mr-adm-public-link"
+            title={sidebarCollapsed ? "View Public Site" : undefined}
+            aria-label="View Public Site"
           >
-            ← View Public Site
+            {sidebarCollapsed ? "↗" : "← View Public Site"}
           </a>
         </div>
       </aside>
 
       {/* Main Executive Workspace */}
       <main className="mr-adm-main">
-        {/* Clean Light Top Header Bar (#F8FAFC) */}
+        {/* Clean Light Top Header Bar */}
         <header className="mr-adm-topbar">
           <div className="mr-adm-topbar-left">
             <div className="mr-adm-title-row">
@@ -459,12 +509,13 @@ export default function AdminDashboardPage() {
                 </svg>
               </button>
               <h1 className="mr-adm-page-title">
-                {currentTabObj?.headerTitle || "Operations Dashboard"}
+                {currentTabObj?.headerTitle || "Command Center"}
               </h1>
               <span className="mr-adm-live-pill">
                 <span className="mr-adm-live-dot" aria-hidden="true" />
-                All Hubs Live • Active
+                Live
               </span>
+              <span className="mr-adm-role-pill">{activeRole === "admin" ? "Admin" : activeRole}</span>
             </div>
             <p className="mr-adm-page-sub">
               {currentTabObj?.headerSub || "Real-time fleet, KYC, and booking overview"}
@@ -472,6 +523,20 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="mr-adm-topbar-actions">
+            <button
+              type="button"
+              className={`mr-adm-refresh-btn${isRefreshing ? " is-spinning" : ""}`}
+              onClick={handleRefreshDashboard}
+              disabled={isRefreshing}
+              aria-label="Refresh dashboard data"
+              title="Refresh data"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            </button>
+
             {(effectiveTab === "overview" || effectiveTab === "reports") && (
               <div className="mr-adm-date-wrap">
                 <span className="mr-adm-date-ico" aria-hidden="true">
@@ -496,16 +561,6 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {effectiveTab === "overview" && (isAdmin || activeRole === "fleet") && (
-              <button
-                type="button"
-                onClick={() => handleSelectTab("vehicles")}
-                className="mr-adm-btn-primary"
-              >
-                + Add Bike
-              </button>
-            )}
-
             {effectiveTab === "overview" && (isAdmin || activeRole === "support") && (
               <button
                 type="button"
@@ -513,6 +568,16 @@ export default function AdminDashboardPage() {
                 className="mr-adm-btn-secondary"
               >
                 View All Rides
+              </button>
+            )}
+
+            {effectiveTab === "overview" && (isAdmin || activeRole === "fleet") && (
+              <button
+                type="button"
+                onClick={() => handleSelectTab("vehicles")}
+                className="mr-adm-btn-primary"
+              >
+                + Add Bike
               </button>
             )}
           </div>
