@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useBooking } from "../../context/BookingContext";
 import {
@@ -99,10 +99,88 @@ export default function AdminVehiclesTab() {
   const [uploadError, setUploadError] = useState("");
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [fuelFilter, setFuelFilter] = useState("All");
+  const [hubFilter, setHubFilter] = useState("All");
+  const [docsFilter, setDocsFilter] = useState("All");
 
-  const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
+  const filterOptions = useMemo(() => {
+    const categories = new Set();
+    const fuels = new Set();
+    const hubNames = new Set();
+    const statuses = new Set(["Available", "Booked", "Maintenance", "Retired"]);
+    for (const v of vehicles) {
+      if (v.category) categories.add(v.category);
+      if (v.fuelType) fuels.add(v.fuelType);
+      const hName = String(v.hubName || v.hub || "").trim();
+      if (hName) hubNames.add(hName);
+      const st = v.retired ? "Retired" : v.maintenance ? "Maintenance" : v.available ? "Available" : "Booked";
+      statuses.add(st);
+    }
+    return {
+      statuses: ["All", ...Array.from(statuses)],
+      categories: ["All", ...Array.from(categories).sort()],
+      fuels: ["All", ...Array.from(fuels).sort()],
+      hubs: ["All", ...Array.from(hubNames).sort()],
+    };
+  }, [vehicles]);
+
+  const filteredVehicles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return vehicles.filter((v) => {
+      const vHub = String(v.hubName || v.hub || "").trim();
+      const vStatus = v.retired
+        ? "Retired"
+        : v.maintenance
+        ? "Maintenance"
+        : v.available
+        ? "Available"
+        : "Booked";
+      const uploadedDocsCount = DOCUMENT_TYPES.filter(([key]) =>
+        Boolean(v.documents?.[key])
+      ).length;
+
+      if (statusFilter !== "All" && vStatus !== statusFilter) return false;
+      if (categoryFilter !== "All" && v.category !== categoryFilter) return false;
+      if (fuelFilter !== "All" && v.fuelType !== fuelFilter) return false;
+      if (hubFilter !== "All" && vHub !== hubFilter) return false;
+      if (docsFilter === "Complete" && uploadedDocsCount !== 3) return false;
+      if (docsFilter === "Missing Docs" && uploadedDocsCount === 3) return false;
+
+      if (q) {
+        const hay = [v.name, v.brand, v.registrationNumber, vHub]
+          .map((item) => String(item || "").toLowerCase())
+          .join(" ");
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [vehicles, searchQuery, statusFilter, categoryFilter, fuelFilter, hubFilter, docsFilter]);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      statusFilter !== "All" ||
+      categoryFilter !== "All" ||
+      fuelFilter !== "All" ||
+      hubFilter !== "All" ||
+      docsFilter !== "All"
+  );
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("All");
+    setCategoryFilter("All");
+    setFuelFilter("All");
+    setHubFilter("All");
+    setDocsFilter("All");
+    setCurrentPage(1);
+  };
+
+  const totalPages = Math.max(1, Math.ceil(filteredVehicles.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const pagedVehicles = vehicles.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pagedVehicles = filteredVehicles.slice((safePage - 1) * pageSize, safePage * pageSize);
   const [actionMessage, setActionMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -252,22 +330,146 @@ export default function AdminVehiclesTab() {
 
   return (
     <div className="mra-stack">
-      <section className="mr-adm-panel">
-        <div className="mra-panel-heading" style={{ flexWrap: "wrap", gap: "12px", marginBottom: 0 }}>
-          <div>
-            <h2 className="mr-adm-panel-title">Fleet Inventory ({vehicles.length})</h2>
-            <p className="mr-adm-table-sub">
-              Add new two-wheelers, edit specifications, manage documents, or retire vehicles from the catalog.
-            </p>
-          </div>
-          <button type="button" className="mr-adm-btn-primary" onClick={openAddModal}>
-            + Add Vehicle
-          </button>
+      <header className="mra-canvas-header">
+        <div className="mra-canvas-header-left">
+          <div className="mra-canvas-kicker">{vehicles.length} VEHICLES</div>
+          <h2 className="mra-canvas-title">Fleet Inventory</h2>
+          <p className="mra-canvas-sub">
+            Add new two-wheelers, edit specifications, manage documents, or retire vehicles from the catalog.
+          </p>
         </div>
-        {actionMessage && <p className="mra-success" role="status" style={{ marginTop: "0.75rem" }}>{actionMessage}</p>}
-        {uploadError && !vehicleModalOpen && <p className="mra-error" role="alert" style={{ marginTop: "0.75rem" }}>{uploadError}</p>}
+        <button type="button" className="mr-adm-btn-primary" onClick={openAddModal}>
+          + Add Vehicle
+        </button>
+      </header>
+      {actionMessage && <p className="mra-success" role="status" style={{ margin: 0 }}>{actionMessage}</p>}
+      {uploadError && !vehicleModalOpen && <p className="mra-error" role="alert" style={{ margin: 0 }}>{uploadError}</p>}
+
+      <section className="mr-adm-panel mra-fleet-filter-bar" aria-label="Filter vehicles">
+        <div className="mr-adm-search-wrap mra-fleet-search">
+          <span className="mr-adm-search-ico" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <input
+            type="text"
+            className="mr-adm-search-input"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="Search name, reg no, hub..."
+            aria-label="Search fleet vehicles"
+          />
+        </div>
+
+        <select
+          className="mr-adm-filter-select"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter by status"
+        >
+          {filterOptions.statuses.map((st) => (
+            <option key={st} value={st}>
+              {st === "All" ? "All Statuses" : st}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="mr-adm-filter-select"
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter by category"
+        >
+          {filterOptions.categories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat === "All" ? "All Types" : cat}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="mr-adm-filter-select"
+          value={fuelFilter}
+          onChange={(e) => {
+            setFuelFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter by fuel"
+        >
+          {filterOptions.fuels.map((f) => (
+            <option key={f} value={f}>
+              {f === "All" ? "All Fuel" : f}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="mr-adm-filter-select"
+          value={hubFilter}
+          onChange={(e) => {
+            setHubFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter by hub"
+        >
+          {filterOptions.hubs.map((h) => (
+            <option key={h} value={h}>
+              {h === "All" ? "All Hubs" : h}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="mr-adm-filter-select"
+          value={docsFilter}
+          onChange={(e) => {
+            setDocsFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          aria-label="Filter by documents"
+        >
+          <option value="All">All Docs</option>
+          <option value="Complete">Complete (3/3)</option>
+          <option value="Missing Docs">Missing Docs</option>
+        </select>
+
+        {hasActiveFilters && (
+          <div className="mra-fleet-filter-meta">
+            <button type="button" className="mr-adm-btn-secondary mra-fleet-reset-btn" onClick={resetFilters}>
+              Reset
+            </button>
+          </div>
+        )}
       </section>
 
+      {!vehiclesLoading && filteredVehicles.length === 0 ? (
+        <section className="mr-adm-panel mra-fleet-empty-card">
+          <h3 style={{ margin: "0 0 0.35rem", fontSize: "1rem", color: "#0f172a" }}>
+            {hasActiveFilters ? "No vehicles match the selected filters" : "No vehicles in inventory yet"}
+          </h3>
+          <p className="mr-adm-table-sub" style={{ margin: "0 0 0.9rem" }}>
+            {hasActiveFilters
+              ? "Try clearing or adjusting your search, hub, status, or document filters."
+              : "Click + Add Vehicle above to add your first two-wheeler."}
+          </p>
+          {hasActiveFilters && (
+            <button type="button" className="mr-adm-btn-secondary" onClick={resetFilters}>
+              Reset Filters
+            </button>
+          )}
+        </section>
+      ) : (
       <section className="mra-vehicle-grid" aria-label="Vehicle inventory">
         {vehiclesLoading && vehicles.length === 0 ? (
           <p className="mra-muted">Loading vehicles from backend...</p>
@@ -382,13 +584,14 @@ export default function AdminVehiclesTab() {
           );
         })}
       </section>
+      )}
 
-      {vehicles.length > 0 && (
+      {filteredVehicles.length > 0 && (
         <section className="mr-adm-panel" style={{ paddingTop: "0.75rem", paddingBottom: "0.75rem" }}>
           <div className="mra-pricing-pagination" style={{ marginTop: 0, paddingTop: 0, borderTop: "none" }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
               <span className="mra-muted" style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
-                Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, vehicles.length)} of {vehicles.length} vehicles
+                Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredVehicles.length)} of {filteredVehicles.length} vehicles
               </span>
               <select
                 className="mr-adm-filter-select mra-footer-page-select"

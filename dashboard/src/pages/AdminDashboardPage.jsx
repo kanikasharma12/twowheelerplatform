@@ -5,10 +5,11 @@
  * - Top executive header bar (#F8FAFC) with live status pill, date selector, + Add Bike & View All Rides
  * - Overview KPIs, Operational Attention Queue, vertical Audit Trail, & upgraded Customers & Active Rides table
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBooking } from "../context/BookingContext";
+import { API_ROOT } from "../utils/apiBase";
 import AdminOverviewTab from "../components/admin/AdminOverviewTab";
 import AdminUsersKycTab from "../components/admin/AdminUsersKycTab";
 import AdminVehiclesTab from "../components/admin/AdminVehiclesTab";
@@ -266,7 +267,7 @@ function getTabFromPath(pathname) {
 const PAGE_SIZES = [10, 25, 50];
 
 export default function AdminDashboardPage() {
-  const { staffUser, logoutStaff, users, refreshUsers } = useAuth();
+  const { staffUser, staffToken, logoutStaff, users, refreshUsers } = useAuth();
   const bookingCtx = useBooking();
   const location = useLocation();
   const navigate = useNavigate();
@@ -281,6 +282,43 @@ export default function AdminDashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState({ type: "", text: "" });
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const handleOutsideClick = (event) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleEsc = (event) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!passwordModalOpen) return undefined;
+    const handleEsc = (event) => {
+      if (event.key === "Escape") setPasswordModalOpen(false);
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [passwordModalOpen]);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -303,7 +341,6 @@ export default function AdminDashboardPage() {
     ? activeTab
     : visibleTabs[0]?.id || "overview";
 
-  const currentTabObj = visibleTabs.find((t) => t.id === effectiveTab) || visibleTabs[0];
   const groupedSections = SECTION_ORDER.filter((section) =>
     visibleTabs.some((t) => t.section === section)
   );
@@ -349,6 +386,56 @@ export default function AdminDashboardPage() {
       ]);
     } finally {
       setIsRefreshing(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordFeedback({ type: "", text: "" });
+    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+      setPasswordFeedback({ type: "error", text: "Current and new password are required." });
+      return;
+    }
+    if (passwordForm.newPassword.trim().length < 6) {
+      setPasswordFeedback({ type: "error", text: "New password must be at least 6 characters." });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordFeedback({ type: "error", text: "New password and confirmation do not match." });
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      const response = await fetch(`${API_ROOT}/admin/account/password`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword.trim(),
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.message || `Failed to update password (HTTP ${response.status})`);
+      }
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPasswordFeedback({ type: "success", text: "Admin password updated successfully." });
+      bookingCtx?.addAuditLog?.(
+        activeRole || "admin",
+        "ADMIN_PASSWORD_UPDATED",
+        staffUser?.email || "admin",
+        "Updated admin account password"
+      );
+    } catch (err) {
+      setPasswordFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not update password.",
+      });
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -509,7 +596,7 @@ export default function AdminDashboardPage() {
                 </svg>
               </button>
               <h1 className="mr-adm-page-title">
-                {currentTabObj?.headerTitle || "Operations Center"}
+                Operations Center
               </h1>
               <span className="mr-adm-live-pill">
                 <span className="mr-adm-live-dot" aria-hidden="true" />
@@ -518,7 +605,7 @@ export default function AdminDashboardPage() {
               <span className="mr-adm-role-pill">{activeRole === "admin" ? "Admin" : activeRole}</span>
             </div>
             <p className="mr-adm-page-sub">
-              {currentTabObj?.headerSub || "Real-time fleet, KYC, and booking overview"}
+              Real-time fleet, KYC, and booking overview
             </p>
           </div>
 
@@ -537,31 +624,29 @@ export default function AdminDashboardPage() {
               </svg>
             </button>
 
-            {(effectiveTab === "overview" || effectiveTab === "reports") && (
-              <div className="mr-adm-date-wrap">
-                <span className="mr-adm-date-ico" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                </span>
-                <select
-                  aria-label="Date range"
-                  value={dateWindow}
-                  onChange={(e) => setDateWindow(e.target.value)}
-                  className="mr-adm-date-select"
-                >
-                  <option value="all">All Time</option>
-                  <option value="today">Today ({todayLabel})</option>
-                  <option value="7d">Last 7 Days</option>
-                  <option value="30d">Last 30 Days</option>
-                </select>
-              </div>
-            )}
+            <div className="mr-adm-date-wrap">
+              <span className="mr-adm-date-ico" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+              </span>
+              <select
+                aria-label="Date range"
+                value={dateWindow}
+                onChange={(e) => setDateWindow(e.target.value)}
+                className="mr-adm-date-select"
+              >
+                <option value="all">All Time</option>
+                <option value="today">Today ({todayLabel})</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+              </select>
+            </div>
 
-            {effectiveTab === "overview" && (isAdmin || activeRole === "support") && (
+            {(isAdmin || activeRole === "support") && (
               <button
                 type="button"
                 onClick={() => handleSelectTab("bookings")}
@@ -571,15 +656,96 @@ export default function AdminDashboardPage() {
               </button>
             )}
 
-            {effectiveTab === "overview" && (isAdmin || activeRole === "fleet") && (
+            <div className="mr-adm-top-profile-wrap" ref={profileMenuRef}>
               <button
                 type="button"
-                onClick={() => handleSelectTab("vehicles")}
-                className="mr-adm-btn-primary"
+                className="mr-adm-top-profile-btn"
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
               >
-                + Add Bike
+                <span className="mr-adm-top-profile-avatar" aria-hidden="true">
+                  {staffInitials}
+                </span>
+                <span className="mr-adm-top-profile-meta">
+                  <span className="mr-adm-top-profile-name">{staffName}</span>
+                  <span className="mr-adm-top-profile-role">{activeRole.toUpperCase()}</span>
+                </span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </button>
-            )}
+
+              {profileMenuOpen && (
+                <div className="mr-adm-top-profile-menu" role="menu" aria-label="Admin profile menu">
+                  <div className="mr-adm-top-profile-head">
+                    <span className="mr-adm-top-profile-avatar is-lg" aria-hidden="true">
+                      {staffInitials}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="mr-adm-top-menu-name">{staffName}</div>
+                      <div className="mr-adm-top-menu-email">
+                        {staffUser?.email || "admin@motoride.in"}
+                      </div>
+                      <span className="mr-adm-top-menu-badge">
+                        {activeRole === "admin" ? "ADMIN" : activeRole.toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mr-adm-top-profile-list">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mr-adm-top-profile-item"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        handleSelectTab("settings");
+                      }}
+                    >
+                      Profile Management
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mr-adm-top-profile-item"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setPasswordFeedback({ type: "", text: "" });
+                        setPasswordModalOpen(true);
+                      }}
+                    >
+                      Change Password
+                    </button>
+                    {visibleTabs.some((t) => t.id === "audit-logs") && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="mr-adm-top-profile-item"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          handleSelectTab("audit-logs");
+                        }}
+                      >
+                        Activity Logs
+                      </button>
+                    )}
+                    <div className="mr-adm-top-profile-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="mr-adm-top-profile-item is-danger"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        handleLogout();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -954,7 +1120,107 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
+        {passwordModalOpen && (
+          <div
+            className="mr-adm-modal-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPasswordModalOpen(false);
+            }}
+          >
+            <div className="mr-adm-modal" role="dialog" aria-modal="true" aria-label="Change Admin Password">
+              <div className="mr-adm-modal-head">
+                <div>
+                  <h3 className="mr-adm-modal-title">Change Password</h3>
+                  <p className="mr-adm-modal-sub">Update your MotoRide Admin account credentials</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="mr-adm-modal-close"
+                  aria-label="Close change password modal"
+                >
+                  ×
+                </button>
+              </div>
+
+              <form onSubmit={handlePasswordChange} className="mra-stack" style={{ marginTop: "0.75rem" }}>
+                {passwordFeedback.text && (
+                  <div
+                    className={passwordFeedback.type === "error" ? "mra-error" : "mra-success"}
+                    role={passwordFeedback.type === "error" ? "alert" : "status"}
+                  >
+                    {passwordFeedback.text}
+                  </div>
+                )}
+
+                <label className="mra-field">
+                  <span>Current Password</span>
+                  <input
+                    type="password"
+                    required
+                    value={passwordForm.currentPassword}
+                    onChange={(e) =>
+                      setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))
+                    }
+                    placeholder="Enter current password"
+                  />
+                </label>
+
+                <label className="mra-field">
+                  <span>New Password</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={passwordForm.newPassword}
+                    onChange={(e) =>
+                      setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))
+                    }
+                    placeholder="At least 6 characters"
+                  />
+                </label>
+
+                <label className="mra-field">
+                  <span>Confirm New Password</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) =>
+                      setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))
+                    }
+                    placeholder="Re-enter new password"
+                  />
+                </label>
+
+                <div className="mr-adm-modal-foot">
+                  <button
+                    type="button"
+                    className="mr-adm-btn-secondary"
+                    onClick={() => setPasswordModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="mr-adm-btn-primary"
+                    disabled={passwordSaving}
+                  >
+                    {passwordSaving ? "Updating..." : "Update Password"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         <InvoiceModal />
+
+        <footer className="mr-adm-footer">
+          © 2026 Powered by Vibrantick Infotech Solutions | All rights reserved.
+        </footer>
       </main>
     </div>
   );
