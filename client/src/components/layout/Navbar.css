@@ -51,6 +51,26 @@
   flex-shrink: 0;
 }
 
+.mr-navbar-logo-img {
+  height: 40px;
+  width: auto;
+  max-width: 185px;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .mr-navbar-logo-img {
+    height: 44px;
+  }
+}
+
 .mr-navbar-links {
   flex: 1;
   display: flex;

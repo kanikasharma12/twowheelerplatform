@@ -438,8 +438,33 @@ export function AuthProvider({ children }) {
       } catch {
         // Ignore storage errors
       }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("motoride:staff-profile-updated", { detail: nextStaff })
+        );
+      }
       return nextSession;
     });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleStorage = (event) => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue);
+        if (parsed?.staffSession?.staff) {
+          setStaffSession((prev) => ({
+            ...prev,
+            staff: { ...(prev?.staff || {}), ...parsed.staffSession.staff },
+          }));
+        }
+      } catch {
+        // Ignore malformed storage updates
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
   return (

@@ -98,14 +98,14 @@ export default function Navbar() {
       <div className="mr-navbar-inner">
         {/* Left: MotoRide Two-Wheeler Logo */}
         <Link to="/" className="mr-navbar-logo">
-          <span className="mr-navbar-logo-mark">
-            {branding.logoUrl ? (
-              <img
-                src={branding.logoUrl}
-                alt="MotoRide"
-                style={{ width: "22px", height: "22px", objectFit: "contain", borderRadius: "4px" }}
-              />
-            ) : (
+          {branding.logoUrl ? (
+            <img
+              src={branding.logoUrl}
+              alt="MotoRide"
+              className="mr-navbar-logo-img"
+            />
+          ) : (
+            <span className="mr-navbar-logo-mark">
               <svg
                 width="20"
                 height="20"
@@ -122,8 +122,8 @@ export default function Navbar() {
                 <path d="M10.5 19.5h7" />
                 <path d="M14 19.5v-8l4.5-3.5H21" />
               </svg>
-            )}
-          </span>
+            </span>
+          )}
           <span>
             Moto<span style={{ color: "#16A34A" }}>Ride</span>
           </span>

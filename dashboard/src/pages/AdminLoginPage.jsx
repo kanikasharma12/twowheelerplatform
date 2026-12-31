@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useBranding } from "../context/BrandingContext";
 import adminFleetDuoImg from "../assets/admin-fleet-duo.jpg";
 import "./AdminLoginPage.css";
 
@@ -17,6 +18,7 @@ const PUBLIC_SITE_URL =
 
 export default function AdminLoginPage() {
   const { loginStaff } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -117,15 +119,34 @@ export default function AdminLoginPage() {
 
         <div className="mr-admin-left-top">
           <div className="mr-admin-brand">
-            <span className="mr-admin-brand-mark" aria-hidden="true">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="5.5" cy="17.5" r="3.25" />
-                <circle cx="18.5" cy="17.5" r="3.25" />
-                <path d="M9 17.5h6l-1.8-6.5H9.5" />
-                <path d="M13.5 11h3.5l1.5 6.5" />
-                <path d="M15.5 8h2.5" />
-              </svg>
-            </span>
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt="MotoRide"
+                style={{
+                  height: "44px",
+                  width: "auto",
+                  maxWidth: "175px",
+                  objectFit: "contain",
+                  display: "block",
+                  background: "transparent",
+                  border: "none",
+                  padding: 0,
+                  borderRadius: 0,
+                  boxShadow: "none",
+                }}
+              />
+            ) : (
+              <span className="mr-admin-brand-mark" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="5.5" cy="17.5" r="3.25" />
+                  <circle cx="18.5" cy="17.5" r="3.25" />
+                  <path d="M9 17.5h6l-1.8-6.5H9.5" />
+                  <path d="M13.5 11h3.5l1.5 6.5" />
+                  <path d="M15.5 8h2.5" />
+                </svg>
+              </span>
+            )}
             <div className="mr-admin-brand-stack">
               <span className="mr-admin-brand-name">MotoRide</span>
               <span className="mr-admin-brand-sub">Admin &amp; Fleet Control</span>

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { API_ROOT } from "../utils/apiBase";
 
 const BRANDING_CACHE_KEY = "motoride_branding_v1";
+const API_ORIGIN = API_ROOT.replace(/\/api\/?$/, "");
 
 export const DEFAULT_BRANDING = {
   primaryColor: "#16a34a",
@@ -16,12 +17,38 @@ export const DEFAULT_BRANDING = {
   footerText: "© 2026 Powered by Vibrantick Infotech Solutions | All rights reserved.",
 };
 
+function normalizeAssetUrl(rawUrl, updatedAt) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "";
+  if (value.startsWith("data:") || value.startsWith("blob:")) {
+    return value;
+  }
+  const resolved = value.startsWith("/") ? `${API_ORIGIN}${value}` : value;
+  if (!updatedAt) return resolved;
+  const parsedTs = new Date(updatedAt).getTime();
+  const versionToken =
+    Number.isFinite(parsedTs) && parsedTs > 0
+      ? String(parsedTs)
+      : encodeURIComponent(String(updatedAt));
+  return `${resolved}${resolved.includes("?") ? "&" : "?"}v=${versionToken}`;
+}
+
+function normalizeBrandingPayload(rawBranding) {
+  const merged = { ...DEFAULT_BRANDING, ...(rawBranding || {}) };
+  const updatedAt = rawBranding?.updatedAt || merged.updatedAt || "";
+  return {
+    ...merged,
+    logoUrl: normalizeAssetUrl(merged.logoUrl, updatedAt),
+    faviconUrl: normalizeAssetUrl(merged.faviconUrl, updatedAt),
+  };
+}
+
 function loadCachedBranding() {
   try {
     const raw = localStorage.getItem(BRANDING_CACHE_KEY);
     if (!raw) return DEFAULT_BRANDING;
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_BRANDING, ...(parsed || {}) };
+    return normalizeBrandingPayload(parsed);
   } catch {
     return DEFAULT_BRANDING;
   }
@@ -39,6 +66,13 @@ function syncBrandingToDom(nextBranding) {
   const iconEl = document.querySelector('link[rel="icon"]');
   if (iconEl) {
     const targetHref = nextBranding.faviconUrl ? nextBranding.faviconUrl : "/favicon.svg?v=2";
+    const isSvg =
+      targetHref.startsWith("data:image/svg+xml") || targetHref.toLowerCase().includes(".svg");
+    if (isSvg) {
+      iconEl.setAttribute("type", "image/svg+xml");
+    } else {
+      iconEl.removeAttribute("type");
+    }
     if (iconEl.getAttribute("href") !== targetHref) {
       iconEl.setAttribute("href", targetHref);
     }
@@ -57,7 +91,7 @@ export function BrandingProvider({ children }) {
   const [brandingLoading, setBrandingLoading] = useState(false);
 
   const applyBranding = useCallback((nextData) => {
-    const merged = { ...DEFAULT_BRANDING, ...(nextData || {}) };
+    const merged = normalizeBrandingPayload(nextData);
     setBranding(merged);
     syncBrandingToDom(merged);
     try {
@@ -71,7 +105,10 @@ export function BrandingProvider({ children }) {
     async (signal) => {
       setBrandingLoading(true);
       try {
-        const res = await fetch(`${API_ROOT}/settings/branding`, { signal });
+        const res = await fetch(`${API_ROOT}/settings/branding`, {
+          signal,
+          cache: "no-store",
+        });
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         if (data?.branding) {

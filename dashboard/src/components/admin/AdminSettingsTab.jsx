@@ -138,11 +138,18 @@ function loadCachedSettings(staffUser) {
     ...DEFAULT_SETTINGS,
     profileName: staffUser?.name || DEFAULT_SETTINGS.profileName,
     profileEmail: staffUser?.email || DEFAULT_SETTINGS.profileEmail,
+    profilePhone: staffUser?.phone || DEFAULT_SETTINGS.profilePhone,
+    profileAvatar: staffUser?.avatar || DEFAULT_SETTINGS.profileAvatar,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return base;
-    return { ...base, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...base,
+      ...parsed,
+      profileAvatar: staffUser?.avatar || parsed?.profileAvatar || "",
+    };
   } catch {
     return base;
   }
@@ -323,6 +330,9 @@ export default function AdminSettingsTab() {
     reader.onload = () => {
       if (typeof reader.result === "string") {
         updateField(fieldKey, reader.result);
+        if (fieldKey === "profileAvatar") {
+          updateStaffSessionProfile({ avatar: reader.result });
+        }
       }
     };
     reader.readAsDataURL(file);
@@ -475,6 +485,7 @@ export default function AdminSettingsTab() {
         updateStaffSessionProfile({
           name: normalized.profileName,
           phone: normalized.profilePhone,
+          avatar: normalized.profileAvatar || "",
         });
         setSaving(false);
         setFeedback({ type: "success", text: "Profile details saved locally." });
@@ -491,6 +502,7 @@ export default function AdminSettingsTab() {
           body: JSON.stringify({
             name: String(normalized.profileName || "").trim(),
             phone: String(normalized.profilePhone || "").trim(),
+            avatar: String(normalized.profileAvatar || "").trim(),
           }),
         });
         const data = await response.json().catch(() => null);
@@ -501,12 +513,17 @@ export default function AdminSettingsTab() {
           ...normalized,
           profileName: data?.user?.name || normalized.profileName,
           profilePhone: data?.user?.phone || normalized.profilePhone,
+          profileAvatar:
+            data?.user?.avatar !== undefined
+              ? data.user.avatar
+              : normalized.profileAvatar || "",
         };
         setForm(nextState);
         setSavedSnapshot(nextState);
         updateStaffSessionProfile({
           name: nextState.profileName,
           phone: nextState.profilePhone,
+          avatar: nextState.profileAvatar || "",
         });
         try {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextState));
@@ -856,7 +873,10 @@ export default function AdminSettingsTab() {
                     <button
                       type="button"
                       className="mr-adm-btn-secondary"
-                      onClick={() => updateField("profileAvatar", "")}
+                      onClick={() => {
+                        updateField("profileAvatar", "");
+                        updateStaffSessionProfile({ avatar: "" });
+                      }}
                     >
                       Remove
                     </button>

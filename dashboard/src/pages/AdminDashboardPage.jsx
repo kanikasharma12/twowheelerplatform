@@ -443,6 +443,7 @@ export default function AdminDashboardPage() {
 
   const staffName = staffUser?.name || "Admin Lead";
   const staffInitials = getInitials(staffName);
+  const staffAvatar = staffUser?.avatar || staffUser?.profileAvatar || "";
 
   if (!isAllowedRole) {
     return <Navigate to="/login" replace />;
@@ -465,14 +466,14 @@ export default function AdminDashboardPage() {
       >
         <div className="mr-adm-brand">
           <div className="mr-adm-brand-left">
-            <span className="mr-adm-brand-ico" aria-hidden="true">
-              {branding.logoUrl ? (
-                <img
-                  src={branding.logoUrl}
-                  alt="MotoRide"
-                  style={{ width: "26px", height: "26px", objectFit: "contain", borderRadius: "6px" }}
-                />
-              ) : (
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt="MotoRide"
+                className={`mr-adm-brand-logo-img${sidebarCollapsed ? " is-collapsed" : ""}`}
+              />
+            ) : (
+              <span className="mr-adm-brand-ico" aria-hidden="true">
                 <svg
                   width="20"
                   height="20"
@@ -488,8 +489,8 @@ export default function AdminDashboardPage() {
                   <path d="M10.5 19.5h7" />
                   <path d="M14 19.5v-8l4.5-3.5H21" />
                 </svg>
-              )}
-            </span>
+              </span>
+            )}
             {!sidebarCollapsed && (
               <div style={{ minWidth: 0 }}>
                 <div className="mr-adm-brand-title">
@@ -553,7 +554,11 @@ export default function AdminDashboardPage() {
         <div className="mr-adm-sb-bottom">
           <div className="mr-adm-profile" title={sidebarCollapsed ? `${staffName} • ${activeRole.toUpperCase()}` : undefined}>
             <span className="mr-adm-avatar" aria-hidden="true">
-              {staffInitials}
+              {staffAvatar ? (
+                <img src={staffAvatar} alt={staffName} className="mr-adm-avatar-img" />
+              ) : (
+                staffInitials
+              )}
             </span>
             {!sidebarCollapsed && (
               <div style={{ minWidth: 0 }}>
@@ -683,7 +688,11 @@ export default function AdminDashboardPage() {
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
               >
                 <span className="mr-adm-top-profile-avatar" aria-hidden="true">
-                  {staffInitials}
+                  {staffAvatar ? (
+                    <img src={staffAvatar} alt={staffName} className="mr-adm-avatar-img" />
+                  ) : (
+                    staffInitials
+                  )}
                 </span>
                 <span className="mr-adm-top-profile-meta">
                   <span className="mr-adm-top-profile-name">{staffName}</span>
@@ -698,7 +707,11 @@ export default function AdminDashboardPage() {
                 <div className="mr-adm-top-profile-menu" role="menu" aria-label="Admin profile menu">
                   <div className="mr-adm-top-profile-head">
                     <span className="mr-adm-top-profile-avatar is-lg" aria-hidden="true">
-                      {staffInitials}
+                      {staffAvatar ? (
+                        <img src={staffAvatar} alt={staffName} className="mr-adm-avatar-img" />
+                      ) : (
+                        staffInitials
+                      )}
                     </span>
                     <div style={{ minWidth: 0 }}>
                       <div className="mr-adm-top-menu-name">{staffName}</div>

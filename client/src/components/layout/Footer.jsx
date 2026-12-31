@@ -109,24 +109,44 @@ export default function Footer() {
         {/* Column 1: Brand & Tagline */}
         <div>
           <Link to="/" className="mr-footer-brand-row">
-            <span className="mr-footer-brand-mark">
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 28 28"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="7" cy="19.5" r="3.5" />
-                <circle cx="21" cy="19.5" r="3.5" />
-                <path d="M10.5 19.5h7" />
-                <path d="M14 19.5v-8l4.5-3.5H21" />
-              </svg>
-            </span>
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt="MotoRide"
+                style={{
+                  height: "44px",
+                  width: "auto",
+                  maxWidth: "185px",
+                  objectFit: "contain",
+                  display: "block",
+                  background: "transparent",
+                  border: "none",
+                  padding: 0,
+                  borderRadius: 0,
+                  boxShadow: "none",
+                  flexShrink: 0,
+                }}
+              />
+            ) : (
+              <span className="mr-footer-brand-mark">
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="7" cy="19.5" r="3.5" />
+                  <circle cx="21" cy="19.5" r="3.5" />
+                  <path d="M10.5 19.5h7" />
+                  <path d="M14 19.5v-8l4.5-3.5H21" />
+                </svg>
+              </span>
+            )}
             <strong className="mr-footer-brand-name">
               Moto<span>Ride</span>
             </strong>
