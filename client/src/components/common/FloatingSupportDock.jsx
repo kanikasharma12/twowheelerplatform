@@ -4,9 +4,11 @@ import "./SupportWidgets.css";
 
 export default function FloatingSupportDock() {
   return (
-    <div className="mr-support-dock" aria-label="Customer support quick actions">
-      <SupportChatbot />
+    <>
       <WhatsAppFloat />
-    </div>
+      <div className="mr-support-dock" aria-label="Customer support quick actions">
+        <SupportChatbot />
+      </div>
+    </>
   );
 }

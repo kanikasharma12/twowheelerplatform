@@ -36,7 +36,10 @@
 }
 
 .mr-wa-wrap {
-  position: relative;
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 940;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -44,8 +47,8 @@
 
 .mr-wa-tooltip {
   position: absolute;
-  bottom: 66px;
-  right: 0;
+  bottom: calc(100% + 10px);
+  left: 0;
   white-space: nowrap;
   background: #0f172a;
   color: #ffffff;
@@ -64,7 +67,7 @@
   content: "";
   position: absolute;
   top: 100%;
-  right: 22px;
+  left: 22px;
   border-width: 5px 5px 0 5px;
   border-style: solid;
   border-color: #0f172a transparent transparent transparent;
@@ -78,19 +81,32 @@
 
 .mr-wa-float {
   position: relative;
-  width: 56px;
-  height: 56px;
-  border-radius: 999px;
-  background: #25d366;
-  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 26px rgba(37, 211, 102, 0.38);
-  border: 2px solid #ffffff;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #25d366 0%, #16a34a 100%);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 10px 25px rgba(6, 78, 59, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
   text-decoration: none;
   flex-shrink: 0;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.mr-wa-icon {
+  flex-shrink: 0;
+}
+
+.mr-wa-label {
+  white-space: nowrap;
 }
 
 .mr-wa-float::before {
@@ -98,14 +114,15 @@
   position: absolute;
   inset: -4px;
   border-radius: 999px;
-  background: rgba(37, 211, 102, 0.45);
+  background: rgba(37, 211, 102, 0.35);
   z-index: -1;
   animation: mr-wa-pulse 2.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
 
 .mr-wa-float:hover {
-  transform: scale(1.08);
-  box-shadow: 0 14px 30px rgba(37, 211, 102, 0.48);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(6, 78, 59, 0.3);
+  filter: brightness(1.03);
 }
 
 .mr-wa-float:focus-visible,
@@ -428,6 +445,11 @@
 }
 
 @media (max-width: 640px) {
+  .mr-wa-wrap {
+    left: 16px;
+    bottom: 16px;
+  }
+
   .mr-support-dock {
     right: 16px;
     bottom: 16px;
@@ -438,7 +460,17 @@
     display: none;
   }
 
-  .mr-wa-float,
+  .mr-wa-float {
+    padding: 8px 14px;
+    font-size: 0.75rem;
+    gap: 6px;
+  }
+
+  .mr-wa-icon {
+    width: 18px;
+    height: 18px;
+  }
+
   .mr-chat-toggle {
     width: 50px;
     height: 50px;
