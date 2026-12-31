@@ -50,7 +50,7 @@ const ALL_TABS = [
     id: "overview",
     section: "MAIN",
     label: "Dashboard",
-    headerTitle: "Command Center",
+    headerTitle: "Operations Center",
     headerSub: "Real-time fleet, KYC, and booking overview",
     roles: ["admin", "fleet", "support"],
   },
@@ -509,7 +509,7 @@ export default function AdminDashboardPage() {
                 </svg>
               </button>
               <h1 className="mr-adm-page-title">
-                {currentTabObj?.headerTitle || "Command Center"}
+                {currentTabObj?.headerTitle || "Operations Center"}
               </h1>
               <span className="mr-adm-live-pill">
                 <span className="mr-adm-live-dot" aria-hidden="true" />
