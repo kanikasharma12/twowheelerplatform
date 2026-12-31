@@ -641,10 +641,12 @@ export default function HomePage() {
                 onPointerCancel={handleOffersPointerUp}
                 onPointerLeave={handleOffersPointerUp}
               >
-                {premiumOffers.map((offer) => (
+                {premiumOffers.map((offer, idx) => {
+                  const gradientClass = ["is-grad-1", "is-grad-2", "is-grad-3", "is-grad-4"][idx % 4];
+                  return (
                   <article
                     key={offer.id}
-                    className={`mr-offer-card ${offer.toneClass}`}
+                    className={`mr-offer-card ${gradientClass}`}
                   >
                     <div className="mr-offer-top">
                       <span className="mr-offer-badge">{offer.badge}</span>
@@ -691,7 +693,8 @@ export default function HomePage() {
                       </Link>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
