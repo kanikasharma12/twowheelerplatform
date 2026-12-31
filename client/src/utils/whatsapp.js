@@ -1,4 +1,4 @@
-const DEFAULT_WHATSAPP_NUMBER = "919876543210";
+const DEFAULT_WHATSAPP_NUMBER = "918699524005";
 const DEFAULT_GREETING = "Hi MotoRide, I need help with a bike rental.";
 
 export function getWhatsAppUrl(customMessage = DEFAULT_GREETING) {
